@@ -467,8 +467,13 @@ function attachGlobalEvents() {
   });
   els.board.addEventListener('pointerup', onPointer);
   els.board.addEventListener('contextmenu', (event) => event.preventDefault());
+  const blockTouchScroll = (event) => {
+    if (event.cancelable) event.preventDefault();
+  };
   els.board.addEventListener('touchstart', onTouchStart, { passive: true });
+  els.board.addEventListener('touchmove', blockTouchScroll, { passive: false });
   els.board.addEventListener('touchend', onTouchEnd, { passive: true });
+  els.pad.addEventListener('touchmove', blockTouchScroll, { passive: false });
   els.back.addEventListener('click', () => {
     location.hash = '#/';
   });

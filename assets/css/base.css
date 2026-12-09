@@ -22,7 +22,7 @@
 
 * { box-sizing: border-box; }
 
-html, body { margin: 0; min-height: 100%; }
+html, body { margin: 0; min-height: 100%; overscroll-behavior-y: contain; }
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -200,6 +200,7 @@ body {
 .stage__help { flex: 1 1 260px; margin: 0; color: var(--muted); font-size: 12px; }
 
 .pad { display: flex; justify-content: space-around; gap: 16px; margin-top: 22px; flex-wrap: wrap; }
+.board, .pad, .pad__side button { touch-action: none; -webkit-user-select: none; user-select: none; }
 .pad__side {
   display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: 20px repeat(2, 52px) 44px;
   gap: 6px; justify-content: center; padding: 10px 14px; border-radius: 14px;
@@ -210,7 +211,7 @@ body {
 .pad__side button {
   min-width: 52px; min-height: 44px; border-radius: 12px; cursor: pointer;
   border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
-  font-size: 17px; touch-action: manipulation; user-select: none;
+  font-size: 17px; touch-action: none; user-select: none;
   transition: transform var(--t-fast), background var(--t-fast);
 }
 .pad__side button:active { transform: scale(.9); background: var(--cyan); color: #08111f; }
