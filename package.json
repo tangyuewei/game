@@ -1,0 +1,15 @@
+{
+  "name": "tyw-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Classic mini games with modern CSS3 motion. Pure static site.",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "node --check assets/js/app.js && node --check assets/js/core.js"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
+  }
+}

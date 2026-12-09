@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+tests
+*.md
+package.json
+package-lock.json
+vitest.config.mjs
+wrangler.toml
+.assetsignore
+.workbuddy
+.DS_Store

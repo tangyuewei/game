@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1020">
+  <link rel="icon" href="data:,">
+  <meta name="description" content="六款经典益智游戏的原创实现：贪吃路径、数字合并、落块消行、雷区推理、挡板弹球、记忆配对。规则不变，动效焕新，支持单人与双人、键盘鼠标与触屏体感。">
+  <title>TywGame · 经典小游戏</title>
+  <link rel="stylesheet" href="./assets/css/base.css">
+  <link rel="stylesheet" href="./assets/css/games.css">
+</head>
+<body>
+  <div class="aurora" aria-hidden="true">
+    <span class="aurora__blob aurora__blob--one"></span>
+    <span class="aurora__blob aurora__blob--two"></span>
+    <span class="aurora__blob aurora__blob--three"></span>
+  </div>
+
+  <header class="site-header">
+    <a class="brand" href="#/" aria-label="返回游戏首页">
+      <span class="brand__mark" aria-hidden="true">▶</span>
+      <span class="brand__text">Tyw<span>Game</span></span>
+    </a>
+    <p class="site-header__tagline">经典玩法 · 现代动效 · 单双人同乐</p>
+  </header>
+
+  <main id="app" class="app">
+    <section id="home" class="home" aria-labelledby="home-title">
+      <div class="hero">
+        <p class="hero__eyebrow">SIX CLASSICS, REIMAGINED</p>
+        <h1 id="home-title" class="hero__title">熟悉的规则，<span>全新的手感</span></h1>
+        <p class="hero__desc">六款经典小游戏，玩法原样保留，只把视觉、过渡与反馈交给 CSS3 重新表达。支持单人挑战与同屏双人，电脑用键鼠、手机用触屏与体感，打开即玩。</p>
+      </div>
+      <div id="game-grid" class="game-grid" aria-label="游戏列表"></div>
+      <footer class="home__footer">纯静态页面 · 本地记录最高分 · 无广告无追踪 · <a href="./legal.html" style="color:var(--cyan)">知识产权与合规说明</a></footer>
+    </section>
+
+    <section id="stage" class="stage" hidden aria-label="游戏进行中">
+      <div class="stage__head">
+        <button id="btn-back" class="btn btn--ghost" type="button" aria-label="返回游戏列表">← 返回</button>
+        <div class="stage__titlewrap">
+          <h2 id="stage-title" class="stage__title">游戏</h2>
+          <p id="stage-subtitle" class="stage__subtitle"></p>
+        </div>
+        <div class="hud" aria-label="游戏状态">
+          <span class="hud__item">分数 <b id="hud-score">0</b></span>
+          <span class="hud__item">最佳 <b id="hud-best">0</b></span>
+          <span class="hud__item hud__item--extra" id="hud-extra" hidden></span>
+        </div>
+      </div>
+
+      <div class="stage__bar">
+        <div class="segmented" role="group" aria-label="游戏模式">
+          <button class="segmented__btn is-active" type="button" data-mode="solo" aria-pressed="true">单人</button>
+          <button class="segmented__btn" type="button" data-mode="duo" aria-pressed="false">双人</button>
+        </div>
+        <button id="btn-gyro" class="btn btn--toggle" type="button" aria-pressed="false">◎ 体感</button>
+      </div>
+
+      <p id="hud-status" class="sr-only" aria-live="polite"></p>
+
+      <div class="stage__body">
+        <div class="board-wrap">
+          <div id="board" class="board"></div>
+          <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+          <div id="overlay" class="overlay" hidden>
+            <div class="overlay__panel">
+              <p id="overlay-title" class="overlay__title"></p>
+              <p id="overlay-desc" class="overlay__desc"></p>
+              <button id="overlay-action" class="btn btn--primary" type="button">再来一局</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage__controls">
+        <button class="btn" type="button" data-act="restart">↻ 重新开始</button>
+        <button class="btn" type="button" data-act="pause">Ⅱ 暂停</button>
+        <p id="stage-help" class="stage__help"></p>
+      </div>
+
+      <div id="pad" class="pad" hidden aria-label="触控操作区">
+        <div class="pad__side pad__side--p1" data-player="1">
+          <span class="pad__label">玩家 1</span>
+          <button type="button" data-dir="up" aria-label="玩家1 上">▲</button>
+          <button type="button" data-dir="left" aria-label="玩家1 左">◀</button>
+          <button type="button" data-dir="down" aria-label="玩家1 下">▼</button>
+          <button type="button" data-dir="right" aria-label="玩家1 右">▶</button>
+          <button type="button" data-dir="action" class="pad__action" aria-label="玩家1 操作">A</button>
+        </div>
+        <div class="pad__side pad__side--p2" data-player="2" hidden>
+          <span class="pad__label">玩家 2</span>
+          <button type="button" data-dir="up" aria-label="玩家2 上">▲</button>
+          <button type="button" data-dir="left" aria-label="玩家2 左">◀</button>
+          <button type="button" data-dir="down" aria-label="玩家2 下">▼</button>
+          <button type="button" data-dir="right" aria-label="玩家2 右">▶</button>
+          <button type="button" data-dir="action" class="pad__action" aria-label="玩家2 操作">A</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./assets/js/app.js"></script>
+</body>
+</html>
