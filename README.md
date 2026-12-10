@@ -1,8 +1,8 @@
 # TywGame
 
-六款经典益智游戏的原创实现：规则保持经典原貌，界面、代码与动效均为本项目自行编写。纯静态站点，无后端、无框架、无构建步骤。
+十六款经典益智游戏的原创实现：规则保持经典原貌，界面、代码与动效均为本项目自行编写。纯静态站点，无后端、无框架、无构建步骤。
 
-> **命名与合规**：本项目刻意不采用任何现有商业游戏的名称、标识或界面装潢，六款游戏均使用自主命名。详见 [合规说明](LEGAL.md)。
+> **命名与合规**：本项目刻意不采用任何现有商业游戏的名称、标识或界面装潢，游戏对外均使用自主命名。详见 [合规说明](LEGAL.md)。
 
 ## 快速开始
 
@@ -42,7 +42,7 @@ npm test
 ```
 index.html                  单页外壳：首页卡片墙 + 游戏舞台 + HUD
 assets/css/base.css         设计 token、布局、全局动效、响应式与降级
-assets/css/games.css        六款游戏的棋盘与专用动画
+assets/css/games.css        十六款游戏的棋盘与专用动画
 assets/js/core.js           注册表、hash 路由、HUD、特效、键鼠/触屏/体感输入分发
 assets/js/app.js            游戏元数据注册与启动
 assets/js/logic/*.js        纯逻辑：规则判定，无 DOM，可直接单测
@@ -75,4 +75,4 @@ directory = "."
 
 构建命令为 `npx wrangler deploy`。`.assetsignore` 排除 `.git`、`.github`、`node_modules`、`tests`、文档与配置文件。自定义域名 `game.tangyuewei.com` 在 Cloudflare Dashboard 绑定。
 
-详细规格见 `/Users/tyw/Documents/tyw/plans/game-project-spec.md`。
+详细规格见项目内的 `CONVENTIONS.md` 与 `LEGAL.md`。

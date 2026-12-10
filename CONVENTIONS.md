@@ -1,6 +1,6 @@
 # 游戏模块约定（供新增游戏实现参考）
 
-本文件是仓库内新增游戏模块的统一接口约定。现有 6 款游戏为参考实现，可读 `assets/js/games/match-view.js`、`assets/js/logic/match.js`、`assets/js/games/falling-view.js`。
+本文件是仓库内新增游戏模块的统一接口约定。现有 16 款游戏为参考实现，可读 `assets/js/games/match-view.js`、`assets/js/logic/match.js`、`assets/js/games/falling-view.js`。
 
 ## 文件分工（每个游戏 3 个文件，不修改其他游戏的文件）
 
