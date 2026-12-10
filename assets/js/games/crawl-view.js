@@ -1,4 +1,5 @@
 import * as logic from '../logic/crawl.js';
+import { scaleForLevel } from '../logic/progression.js';
 
 const DIRS = {
   up: { x: 0, y: -1 }, down: { x: 0, y: 1 },
@@ -10,9 +11,12 @@ export function createCrawlView(ctx) {
   let loop = null;
   let accumulator = 0;
   let interval = 150;
+  let level = 1;
   let turboUntil = 0;
+  let nextTurboAt = 0;
   let over = false;
-  let pending = [null, null];
+  let paused = false;
+  let pending = [[], []]; // up to 2 buffered directions per player
   const segNodes = [[], []];
   let foodNode = null;
 
@@ -51,28 +55,35 @@ export function createCrawlView(ctx) {
   }
 
   function updateHud() {
+    const levelText = `等级 ${level}`;
     if (ctx.mode === 'duo') {
       ctx.hud.setScore(state.crawls.map((s) => s.score).join(' : '));
-      ctx.hud.setExtra(`${state.crawls[0].alive ? '存活' : '淘汰'} / ${state.crawls[1].alive ? '存活' : '淘汰'}`);
+      ctx.hud.setExtra(`${levelText} · ${state.crawls[0].alive ? '存活' : '淘汰'} / ${state.crawls[1].alive ? '存活' : '淘汰'}`);
     } else {
       ctx.hud.setScore(state.crawls[0].score);
-      ctx.hud.setExtra(`${state.crawls[0].body.length} 格`);
+      ctx.hud.setExtra(`${levelText} · ${state.crawls[0].body.length} 格`);
     }
+  }
+
+  function applyLevel() {
+    interval = Math.round(scaleForLevel(level, 150, 85, true));
   }
 
   function finish() {
     over = true;
     loop.pause();
     ctx.fx.shake();
+    const ranked = logic.ranking(state);
     const best = Math.max(...state.crawls.map((s) => s.score));
     ctx.hud.saveBest(best);
     let title = '游戏结束';
     let desc = `本次得分 ${best}`;
     if (ctx.mode === 'duo') {
-      const a = state.crawls[0].alive;
-      const b = state.crawls[1].alive;
-      title = a && b ? '平局' : a ? '玩家 1 获胜' : b ? '玩家 2 获胜' : '同归于尽';
-      desc = `比分 ${state.crawls[0].score} : ${state.crawls[1].score}`;
+      const [first, second] = ranked;
+      title = first.score === second.score && first.deathStep === second.deathStep
+        ? '平局'
+        : `玩家 ${first.index + 1} 获胜`;
+      desc = `存活 ${first.alive ? '至终局' : `${first.deathStep} 步`} · 比分 ${state.crawls[0].score} : ${state.crawls[1].score}`;
     }
     ctx.hud.overlay(title, desc);
     ctx.announce(title);
@@ -80,11 +91,14 @@ export function createCrawlView(ctx) {
 
   function tick() {
     if (over) return;
-    const dirs = state.crawls.map((crawl, index) => pending[index] || crawl.dir);
+    const dirs = state.crawls.map((crawl, index) => pending[index].shift() || crawl.dir);
     const next = logic.step(state, dirs);
-    pending = [null, null];
+    pending = [[], []];
     const grew = next.crawls.some((crawl, index) => crawl.alive && crawl.body.length > state.crawls[index].body.length);
     if (grew) {
+      level += 1;
+      ctx.storage.set('crawl:level', level);
+      applyLevel();
       ctx.fx.burst(50, 50, '#f87171', 10);
       ctx.hud.announce('吃到食物');
     }
@@ -101,10 +115,13 @@ export function createCrawlView(ctx) {
 
   function reset() {
     over = false;
+    paused = false;
     accumulator = 0;
-    interval = 150;
+    level = Math.max(1, Math.min(30, Number(ctx.storage.get('crawl:level', 1)) || 1));
+    applyLevel();
     turboUntil = 0;
-    pending = [null, null];
+    nextTurboAt = 0;
+    pending = [[], []];
     state = logic.createState(ctx.mode);
     state.food = logic.placeFood(state);
     segNodes.forEach((nodes) => nodes.forEach((node) => node.remove()));
@@ -119,7 +136,7 @@ export function createCrawlView(ctx) {
   loop = ctx.loop((dt) => {
     if (over) return;
     accumulator += dt;
-    const stepTime = performance.now() < turboUntil ? 70 : interval;
+    const stepTime = performance.now() < turboUntil ? Math.max(55, Math.round(interval * 0.6)) : interval;
     if (accumulator >= stepTime) {
       accumulator = 0;
       tick();
@@ -136,18 +153,27 @@ export function createCrawlView(ctx) {
       reset();
       loop.play();
     },
-    pause() { loop.pause(); },
-    resume() { if (!over) loop.play(); },
+    pause() { paused = true; loop.pause(); },
+    resume() { if (!over) { paused = false; loop.play(); } },
     destroy() { loop.stop(); },
     handleInput(type, payload) {
-      if (over) return;
+      if (over || paused) return;
       const player = Math.max(0, Math.min(1, (payload.player || 1) - 1));
       if (payload.action) {
-        turboUntil = performance.now() + 420;
+        // One short burst per press; holding/dragging cannot re-arm it.
+        const now = performance.now();
+        if (now >= nextTurboAt) {
+          turboUntil = now + 420;
+          nextTurboAt = now + 840;
+        }
         return;
       }
       const dir = DIRS[payload.dir];
-      if (dir) pending[player] = dir;
+      if (!dir) return;
+      const queue = pending[player];
+      const last = queue.length ? queue[queue.length - 1] : state.crawls[player].dir;
+      if ((dir.x === -last.x && dir.y === -last.y) || (dir.x === last.x && dir.y === last.y)) return;
+      if (queue.length < 2) queue.push(dir);
     },
   };
 }

@@ -1,6 +1,8 @@
 // 坦克对决 — 纯逻辑层（无 DOM / 无 window / 无 localStorage）
 // 所有函数直接修改传入的 state，并返回本次发生的事件，方便视图层播放特效。
 
+import { levelFactor } from './progression.js';
+
 export const COLS = 20;
 export const ROWS = 14;
 export const MAX_HP = 3;
@@ -42,9 +44,9 @@ export function isBlocked(state, x, y, ignorePlayer = -1) {
 /**
  * 生成左右/上下镜像对称的墙体。
  * 中央十字形屏障（双层）带四个缺口，另加四重对称的随机掩体。
- * 传入固定 rng 可得到确定性的关卡。
+ * level 越高，额外掩体越多（仍保持对称与出生通道畅通）。
  */
-export function createWalls(rng = Math.random) {
+export function createWalls(rng = Math.random, level = 1) {
   const used = new Set();
   const walls = [];
   const add = (x, y) => {
@@ -81,9 +83,11 @@ export function createWalls(rng = Math.random) {
   }
   const mirrorY = ROWS - 1;
   const mirrorX = COLS - 1;
+  const extra = Math.min(3, Math.floor((Math.max(1, level) - 1) / 4));
+  const target = 5 + extra;
   let placed = 0;
   let attempts = 0;
-  while (placed < 5 && attempts < 120 && candidates.length) {
+  while (placed < target && attempts < 240 && candidates.length) {
     attempts += 1;
     const pick = candidates[Math.floor(rng() * candidates.length) % candidates.length];
     const variants = [
@@ -100,13 +104,23 @@ export function createWalls(rng = Math.random) {
   return walls;
 }
 
-export function createGame(mode = 'solo', rng = Math.random) {
-  const walls = createWalls(rng);
+/** 敌方坦克随关卡提升的血量上限（每 4 关 +1，封顶 MAX_HP+4）。 */
+export function enemyHpForLevel(level = 1) {
+  const n = Math.max(1, Math.floor(Number(level) || 1));
+  return Math.min(MAX_HP + 4, MAX_HP + Math.floor((n - 1) / 4));
+}
+
+export function createGame(mode = 'solo', rng = Math.random, level = 1) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const walls = createWalls(rng, lv);
+  const enemyHp = enemyHpForLevel(lv);
   return {
     mode,
+    level: lv,
+    maxHp: [MAX_HP, enemyHp],
     tanks: [
       { x: 3, y: 6, dir: 'right', alive: true, cooldown: 0, hp: MAX_HP },
-      { x: 16, y: 6, dir: 'left', alive: true, cooldown: 0, hp: MAX_HP },
+      { x: 16, y: 6, dir: 'left', alive: true, cooldown: 0, hp: enemyHp },
     ],
     bullets: [],
     walls,
@@ -115,6 +129,15 @@ export function createGame(mode = 'solo', rng = Math.random) {
     winner: 0,
     hits: [0, 0],
   };
+}
+
+/** 仅改变朝向，不移动。用于鼠标瞄准的即时反馈。 */
+export function face(state, player, dir) {
+  const tank = state.tanks[player];
+  if (!tank || !tank.alive || state.over || !DIRS[dir]) return false;
+  if (tank.dir === dir) return false;
+  tank.dir = dir;
+  return true;
 }
 
 /** 转向并尝试向该方向移动一格。返回本次移动结果。 */
@@ -166,6 +189,123 @@ export function hasLineOfSight(state, player, target) {
     guard -= 1;
   }
   return x === to.x && y === to.y;
+}
+
+/** 当前所有飞行中子弹即将经过的格子集合（AI 规避用）。 */
+export function dangerCells(state, horizon = 10) {
+  const set = new Set();
+  for (const bullet of state.bullets) {
+    const d = DIRS[bullet.dir] || DIRS.right;
+    let x = bullet.x;
+    let y = bullet.y;
+    for (let i = 0; i < horizon; i += 1) {
+      x += d.x;
+      y += d.y;
+      const cx = Math.round(x);
+      const cy = Math.round(y);
+      if (!inBounds(cx, cy) || isWall(state, cx, cy)) break;
+      set.add(cellKey(cx, cy));
+    }
+  }
+  return set;
+}
+
+/** BFS 求朝目标前进的第一步方向；优先绕开危险格，无路时退化为忽略危险。 */
+function bfsNextDir(state, player, targetPlayer, danger) {
+  const from = state.tanks[player];
+  const target = state.tanks[targetPlayer];
+  if (!from || !target) return null;
+  const order = ['up', 'right', 'down', 'left'];
+  const run = (avoidDanger) => {
+    const queue = [{ x: from.x, y: from.y, first: null }];
+    const seen = new Set([cellKey(from.x, from.y)]);
+    for (let head = 0; head < queue.length; head += 1) {
+      const cur = queue[head];
+      for (const dir of order) {
+        const nx = cur.x + DIRS[dir].x;
+        const ny = cur.y + DIRS[dir].y;
+        if (nx === target.x && ny === target.y) return cur.first || dir;
+        const k = cellKey(nx, ny);
+        if (seen.has(k)) continue;
+        if (avoidDanger && danger.has(k)) continue;
+        if (isBlocked(state, nx, ny, player)) continue;
+        seen.add(k);
+        queue.push({ x: nx, y: ny, first: cur.first || dir });
+      }
+    }
+    return null;
+  };
+  return run(true) || run(false);
+}
+
+/** 难度档位 + 关卡对 AI 参数的综合影响。 */
+export function aiConfig(difficulty = 'normal', level = 1) {
+  const presets = {
+    easy: { reaction: 520, accuracy: 0.42, dodge: 0.1 },
+    normal: { reaction: 360, accuracy: 0.66, dodge: 0.34 },
+    hard: { reaction: 250, accuracy: 0.84, dodge: 0.58 },
+    expert: { reaction: 170, accuracy: 0.95, dodge: 0.8 },
+  };
+  const base = presets[difficulty] || presets.normal;
+  const f = levelFactor(level);
+  return {
+    reaction: Math.round(base.reaction * (1 - 0.5 * f)),
+    accuracy: Math.min(0.99, base.accuracy + 0.3 * f),
+    dodge: Math.min(0.97, base.dodge + 0.35 * f),
+  };
+}
+
+/**
+ * AI 决策（纯函数，依赖传入 rng 保证可测试）：
+ * 1. 身处火线 → 按概率闪避到安全格；
+ * 2. 与敌同行/列 → 转向并伺机开火，冷却时按概率横向走位；
+ * 3. 否则 BFS 绕障逼近，并尽量避开危险格。
+ * 返回 { dir, shoot, reason }，dir 为 null 表示原地待命。
+ */
+export function aiPlan(state, player = 1, opts = {}) {
+  const me = state.tanks[player];
+  const foe = state.tanks[1 - player];
+  if (!me || !foe || !me.alive || !foe.alive || state.over) return null;
+  const rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
+  const difficulty = opts.difficulty || 'normal';
+  const level = opts.level || state.level || 1;
+  const cfg = aiConfig(difficulty, level);
+  const danger = dangerCells(state);
+
+  if (danger.has(cellKey(me.x, me.y)) && rng() < cfg.dodge) {
+    const options = ['up', 'down', 'left', 'right'].filter((d) => {
+      const nx = me.x + DIRS[d].x;
+      const ny = me.y + DIRS[d].y;
+      return !isBlocked(state, nx, ny, player) && !danger.has(cellKey(nx, ny));
+    });
+    if (options.length) {
+      return { dir: options[Math.floor(rng() * options.length) % options.length], shoot: false, reason: 'dodge' };
+    }
+  }
+
+  if (hasLineOfSight(state, player, 1 - player)) {
+    const dir = me.y === foe.y
+      ? (foe.x > me.x ? 'right' : 'left')
+      : (foe.y > me.y ? 'down' : 'up');
+    const shoot = me.cooldown <= 0 && rng() < cfg.accuracy;
+    if (!shoot && rng() < cfg.dodge) {
+      const perp = dir === 'left' || dir === 'right'
+        ? (rng() < 0.5 ? 'up' : 'down')
+        : (rng() < 0.5 ? 'left' : 'right');
+      if (!isBlocked(state, me.x + DIRS[perp].x, me.y + DIRS[perp].y, player)) {
+        return { dir: perp, shoot: false, reason: 'strafe' };
+      }
+    }
+    return { dir, shoot, reason: 'engage' };
+  }
+
+  const dir = bfsNextDir(state, player, 1 - player, danger);
+  if (dir) return { dir, shoot: false, reason: 'approach' };
+  return {
+    dir: null,
+    shoot: me.cooldown <= 0 && rng() < cfg.accuracy * 0.5,
+    reason: 'hold',
+  };
 }
 
 /**

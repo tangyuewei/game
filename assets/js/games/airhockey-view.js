@@ -1,4 +1,5 @@
 import * as logic from '../logic/airhockey.js';
+import { difficultyForLevel } from '../logic/progression.js';
 
 const MALLET_SPEED = 0.55; // 单位/毫秒，与逻辑层速度上限一致
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -14,6 +15,7 @@ export function createAirHockeyView(ctx) {
   let loop = null;
   let over = false;
   let bestMargin = 0;
+  let level = 1;
   let p1Target = { x: 15, y: logic.H / 2 };
   let p2Target = { x: 85, y: logic.H / 2 };
   const held = new Set();
@@ -70,7 +72,7 @@ export function createAirHockeyView(ctx) {
   function updateHud() {
     if (!game) return;
     ctx.hud.setScore(`${game.p1.score} : ${game.p2.score}`);
-    ctx.hud.setExtra('先到 7 分');
+    ctx.hud.setExtra(ctx.mode === 'solo' ? `第 ${level} 关 · 先到 ${logic.WIN_SCORE} 分` : `先到 ${logic.WIN_SCORE} 分`);
   }
 
   function flashGoal(scorer) {
@@ -97,7 +99,22 @@ export function createAirHockeyView(ctx) {
     const title = ctx.mode === 'duo'
       ? `玩家 ${winner} 获胜`
       : (winner === 1 ? '你赢了！' : '电脑获胜');
-    ctx.hud.overlay(title, `比分 ${game.p1.score} : ${game.p2.score}`);
+    const desc = `比分 ${game.p1.score} : ${game.p2.score}`;
+    if (ctx.mode === 'solo') {
+      if (winner === 1) {
+        level += 1;
+        ctx.storage.set('level:airhockey', level);
+        ctx.hud.overlay(title, `${desc} · 进入第 ${level} 关`, {
+          actionLabel: '下一关', onAction: () => reset(),
+        });
+      } else {
+        level = 1;
+        ctx.storage.set('level:airhockey', level);
+        ctx.hud.overlay(title, desc, { actionLabel: '再来一局', onAction: () => reset() });
+      }
+    } else {
+      ctx.hud.overlay(title, desc);
+    }
     ctx.announce(title);
   }
 
@@ -105,6 +122,10 @@ export function createAirHockeyView(ctx) {
     game = logic.createGame();
     over = false;
     bestMargin = 0;
+    if (ctx.mode === 'solo') {
+      const saved = ctx.storage.get('level:airhockey', 1);
+      level = Number.isFinite(saved) && saved >= 1 ? Math.floor(saved) : 1;
+    }
     p1Target = { x: 15, y: logic.H / 2 };
     p2Target = { x: 85, y: logic.H / 2 };
     held.clear();
@@ -116,12 +137,13 @@ export function createAirHockeyView(ctx) {
 
   // 每帧由按住的键推导目标位置增量（速度 × 时间）。
   function applyKeyboard(dt) {
-    const step = MALLET_SPEED * clamp(dt, 0, 50);
+    const step = MALLET_SPEED * clamp(dt, 0, logic.MAX_DT);
     let dx1 = 0; let dy1 = 0;
     let dx2 = 0; let dy2 = 0;
     for (const code of held) {
       const vec = KEY_VECTORS[code];
       if (!vec) continue;
+      // 单人时方向键与 WASD 一样控制 P1（此前会被误当作 P2 输入）。
       const isP2 = ctx.mode === 'duo' && code.startsWith('Arrow');
       if (isP2) {
         dx2 += vec[0] * step;
@@ -155,11 +177,11 @@ export function createAirHockeyView(ctx) {
 
   loop = ctx.loop((dt) => {
     if (over || !game) return;
-    const slice = clamp(dt, 0, 50);
+    const slice = clamp(dt, 0, logic.MAX_DT);
     applyKeyboard(slice);
     const targets = {
       p1: p1Target,
-      p2: ctx.mode === 'duo' ? p2Target : logic.aiTarget(game, 'p2'),
+      p2: ctx.mode === 'duo' ? p2Target : logic.aiTarget(game, 'p2', difficultyForLevel(level)),
     };
     const events = logic.step(game, slice, targets);
 

@@ -15,7 +15,7 @@ const SERVE_SPEED = 0.34; // 发球初速
 const MAX_PUCK_SPEED = 1.2; // 冰球速度上限
 const RESTITUTION = 1.0; // 碰撞恢复系数
 const MALLET_PUSH = 0.35; // 球槌速度附加推动比例
-const MAX_DT = 64;
+export const MAX_DT = 64;
 const SUBSTEP = 8; // 子步长，避免高速穿模
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -56,12 +56,13 @@ function moveMallet(mallet, target, slice) {
     mx = dx * ratio;
     my = dy * ratio;
   }
-  const prevX = mallet.x;
-  const prevY = mallet.y;
-  mallet.x = clamp(mallet.x + mx, MALLET_R, W - MALLET_R);
-  mallet.y = clamp(mallet.y + my, MALLET_R, H - MALLET_R);
-  mallet.vx = (mallet.x - prevX) / slice;
-  mallet.vy = (mallet.y - prevY) / slice;
+  const nextX = clamp(mallet.x + mx, MALLET_R, W - MALLET_R);
+  const nextY = clamp(mallet.y + my, MALLET_R, H - MALLET_R);
+  // 先算速度再落盘新位置，使碰撞用的是本帧真实位移。
+  mallet.vx = (nextX - mallet.x) / slice;
+  mallet.vy = (nextY - mallet.y) / slice;
+  mallet.x = nextX;
+  mallet.y = nextY;
 }
 
 // 冰球与球槌碰撞：沿法线反射相对速度并分离位置，附带球槌推力。
@@ -168,8 +169,8 @@ export function step(game, dt, targets = {}, rng = Math.random) {
 
     collidePuckMallet(game, events);
 
-    // 球门口（y 22..38）允许穿出边界进球，其余部分撞侧墙反弹。
-    const inMouth = puck.y >= GOAL_TOP && puck.y <= GOAL_BOTTOM;
+    // 球门口（y 22..38）允许穿出边界进球；留出冰球半径余量，避免门柱边缘卡球。
+    const inMouth = puck.y >= GOAL_TOP - PUCK_R && puck.y <= GOAL_BOTTOM + PUCK_R;
     if (puck.x <= 0 && inMouth) {
       scoreGoal(game, 2, random);
       events.goal = 2;
@@ -197,9 +198,11 @@ export function step(game, dt, targets = {}, rng = Math.random) {
 
 // 单人模式电脑目标：纯函数。跟踪冰球 y（含墙面反弹预判），
 // 在本方半场主动迎球，其余时间回防，x 限制在本方一侧附近。
-export function aiTarget(game, player = 'p2') {
+export function aiTarget(game, player = 'p2', difficulty = 'normal') {
   const side = player === 'p1' || player === 1 ? 1 : 2;
   const puck = game.puck;
+  // 难度越高，预判越准、回防越积极；低难度有更大反应误差。
+  const skill = { easy: 0.35, normal: 0.65, hard: 0.85, expert: 1 }[difficulty] ?? 0.65;
   const homeX = side === 1 ? 22 : 78;
   const minX = side === 1 ? MALLET_R : W / 2 - 2;
   const maxX = side === 1 ? W / 2 + 2 : W - MALLET_R;
@@ -211,9 +214,10 @@ export function aiTarget(game, player = 'p2') {
   const eta = towardBall && Math.abs(puck.vx) > 1e-6
     ? Math.min(Math.abs(dx / puck.vx), 220)
     : 0;
-  let aimY = reflectY(puck.y + puck.vy * eta);
+  let aimY = reflectY(puck.y + puck.vy * eta * skill);
   // 进攻时略偏向中路，把球射向对方球门。
-  aimY += (H / 2 - aimY) * (attacking ? 0.18 : 0.06);
-  const targetY = clamp(aimY, MALLET_R, H - MALLET_R);
+  aimY += (H / 2 - aimY) * (attacking ? 0.18 * skill : 0.06 * skill);
+  const jitter = (1 - skill) * 8 * Math.sin(game.tick ? game.tick * 0.13 : puck.y * 0.37);
+  const targetY = clamp(aimY + jitter, MALLET_R, H - MALLET_R);
   return { x: targetX, y: targetY };
 }

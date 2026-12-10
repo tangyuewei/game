@@ -99,7 +99,11 @@ export function legalMoves(board, player) {
       }
     }
   }
-  if (captures.length) return captures;
+  if (captures.length) {
+    // 美式规则：强制吃子，且必须吃最多（maximum capture）。
+    const max = Math.max(...captures.map((m) => m.captures.length));
+    return captures.filter((m) => m.captures.length === max);
+  }
 
   const steps = [];
   for (let r = 0; r < SIZE; r += 1) {
@@ -168,26 +172,69 @@ export function applyMove(game, move) {
   return { game: next, valid: true, over, winner: next.winner };
 }
 
-// 简单贪心 AI：优先吃子最多、其次升王，避开会被对手跳吃的落点，rng 做轻微平局打破。
-// 给定 rng 时结果确定。
-export function chooseMove(board, player, rng = Math.random) {
+// 局面评估（站在 player 视角）：子力 + 王 + 推进 + 中心控制。
+function evaluate(board, player) {
+  let score = 0;
+  for (let r = 0; r < SIZE; r += 1) {
+    for (let c = 0; c < SIZE; c += 1) {
+      const piece = board[r][c];
+      if (!piece) continue;
+      const owner = pieceOwner(piece);
+      const sign = owner === player ? 1 : -1;
+      const king = isKing(piece);
+      let value = king ? 175 : 100;
+      // 兵越接近升王线越有价值。
+      if (!king) {
+        const advance = owner === 1 ? (SIZE - 1 - r) : r;
+        value += advance * 6;
+      }
+      // 中心格与内圈更稳。
+      const center = 3.5;
+      const centrality = (SIZE - 1) / 2 - Math.max(Math.abs(r - center), Math.abs(c - center));
+      value += centrality * 2;
+      score += sign * value;
+    }
+  }
+  return score;
+}
+
+// 极大极小 + alpha-beta 搜索（纯函数，给定 rng 结果确定）。
+function negamax(board, player, depth, alpha, beta, rng) {
+  const moves = legalMoves(board, player);
+  if (depth === 0 || !moves.length) return evaluate(board, player);
+  let best = -Infinity;
+  for (const move of moves) {
+    const after = boardAfterMove(board, move, player);
+    const score = -negamax(after, opponent(player), depth - 1, -beta, -alpha, rng);
+    if (score > best) best = score;
+    if (score > alpha) alpha = score;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+// 三档难度：easy 1 层 + 大噪声；normal 2 层；hard 3 层 + 小噪声。
+const TIER_DEPTH = { easy: 1, normal: 2, hard: 3, expert: 3 };
+
+// 带难度分级的 AI。difficulty 可为 'easy'|'normal'|'hard'|'expert' 或 0..1 数值。
+// 给定 rng 时结果确定；默认签名 chooseMove(board, player, rng) 保持兼容。
+export function chooseMove(board, player, rng = Math.random, difficulty = 'normal') {
   const moves = legalMoves(board, player);
   if (!moves.length) return null;
+  const tier = typeof difficulty === 'number'
+    ? (difficulty < 0.34 ? 'easy' : difficulty < 0.7 ? 'normal' : 'hard')
+    : (TIER_DEPTH[difficulty] ? difficulty : 'normal');
+  const depth = TIER_DEPTH[tier];
+  const noise = tier === 'easy' ? 140 : tier === 'normal' ? 35 : 8;
   const other = opponent(player);
   let best = null;
   let bestScore = -Infinity;
   for (const move of moves) {
     const after = boardAfterMove(board, move, player);
-    const replies = legalMoves(after, other);
-    const replyCaptures = replies.filter((m) => m.captures.length > 0);
-    const jumped = replyCaptures.filter((m) => m.captures.some(
-      (cap) => cap.r === move.to.r && cap.c === move.to.c,
-    )).length;
-    let score = move.captures.length * 100;
-    if (move.king) score += 45;
-    score -= jumped * 35;
-    score -= replyCaptures.length * 4;
-    score += rng() * 5;
+    let score;
+    if (depth <= 1) score = evaluate(after, player);
+    else score = -negamax(after, other, depth - 1, -Infinity, Infinity, rng);
+    score += rng() * noise;
     if (score > bestScore) {
       bestScore = score;
       best = move;

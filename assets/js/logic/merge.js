@@ -39,42 +39,44 @@ export function createGame(rng = Math.random) {
   return { grid: result.grid, spawns: [first, result.spawn].filter(Boolean) };
 }
 
+// Returns grid plus a per-tile movement map so the view can preserve tile identity.
 export function move(grid, dir) {
   if (!['left', 'right', 'up', 'down'].includes(dir)) {
-    return { grid: grid.map((row) => row.slice()), score: 0, merges: [], moved: false, won: false };
+    return { grid: grid.map((row) => row.slice()), score: 0, merges: [], transfers: [], moved: false, won: false };
   }
   const next = grid.map((row) => row.slice());
   const merges = [];
+  const transfers = [];
   let score = 0;
   for (let k = 0; k < SIZE; k += 1) {
     const indices = lineIndices(dir, k);
-    const values = indices.map(([r, c]) => grid[r][c]).filter((v) => v !== 0);
+    const items = indices
+      .map(([r, c]) => ({ r, c, v: grid[r][c] }))
+      .filter((item) => item.v !== 0);
     const out = [];
-    const flags = [];
-    for (let i = 0; i < values.length; i += 1) {
-      if (i + 1 < values.length && values[i] === values[i + 1]) {
-        const merged = values[i] * 2;
-        out.push(merged);
-        flags.push(true);
+    for (let i = 0; i < items.length; i += 1) {
+      if (i + 1 < items.length && items[i].v === items[i + 1].v) {
+        const merged = items[i].v * 2;
+        out.push({ value: merged, sources: [items[i], items[i + 1]], merged: true });
         score += merged;
         i += 1;
       } else {
-        out.push(values[i]);
-        flags.push(false);
+        out.push({ value: items[i].v, sources: [items[i]], merged: false });
       }
     }
-    while (out.length < SIZE) {
-      out.push(0);
-      flags.push(false);
-    }
+    while (out.length < SIZE) out.push({ value: 0, sources: [], merged: false });
     indices.forEach(([r, c], i) => {
-      next[r][c] = out[i];
-      if (flags[i]) merges.push({ r, c, value: out[i] });
+      const slot = out[i];
+      next[r][c] = slot.value;
+      slot.sources.forEach((src, order) => {
+        transfers.push({ from: { r: src.r, c: src.c }, to: { r, c }, merged: slot.merged, keep: order === 0 });
+      });
+      if (slot.merged) merges.push({ r, c, value: slot.value });
     });
   }
   const moved = next.some((row, r) => row.some((v, c) => v !== grid[r][c]));
   const won = next.some((row) => row.includes(2048));
-  return { grid: next, score, merges, moved, won };
+  return { grid: next, score, merges, transfers, moved, won };
 }
 
 export function canMove(grid) {

@@ -82,38 +82,145 @@ export function drop(game, col) {
   return { game: next, valid: true, winner, draw };
 }
 
-// 简单 AI：先赢、再堵、否则按靠近中心的启发式选择（rng 提供可重复性）。
-export function chooseMove(board, player, rng = Math.random) {
+// 难度分档：easy 偏随机；normal 一层启发；hard / expert 为 4~6 层极小极大。
+export const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
+
+function play(board, col, player) {
+  const row = landingRow(board, col);
+  if (row < 0) return null;
+  const next = board.map((r) => r.slice());
+  next[row][col] = player;
+  return next;
+}
+
+// 窗口评估：统计长度为 4 的窗口内我方/对方棋子与空格数。
+function windowScore(window, player) {
+  const opponent = player === 1 ? 2 : 1;
+  const mine = window.filter((v) => v === player).length;
+  const theirs = window.filter((v) => v === opponent).length;
+  const empty = window.filter((v) => v == null).length;
+  if (theirs) return 0;
+  if (mine === 4) return 100000;
+  if (mine === 3 && empty === 1) return 120;
+  if (mine === 2 && empty === 2) return 12;
+  if (mine === 1 && empty === 3) return 1;
+  return 0;
+}
+
+function evaluate(board, player) {
+  const opponent = player === 1 ? 2 : 1;
+  let score = 0;
+  const center = (COLS - 1) / 2;
+  for (let c = 0; c < COLS; c += 1) {
+    for (let r = 0; r < ROWS; r += 1) {
+      const piece = board[r][c];
+      if (piece === player) score += center - Math.abs(c - center);
+      else if (piece === opponent) score -= center - Math.abs(c - center);
+    }
+  }
+  for (let r = 0; r < ROWS; r += 1) {
+    for (let c = 0; c < COLS; c += 1) {
+      for (const [dr, dc] of DIRECTIONS) {
+        const window = [];
+        for (let i = 0; i < WIN; i += 1) {
+          const nr = r + dr * i;
+          const nc = c + dc * i;
+          window.push(nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS ? -1 : board[nr][nc]);
+        }
+        if (window.includes(-1)) continue;
+        score += windowScore(window, player);
+        score -= windowScore(window, opponent);
+      }
+    }
+  }
+  return score;
+}
+
+// 带 alpha-beta 剪枝的极小极大；depth 为剩余搜索层数。
+function negamax(board, player, current, depth, alpha, beta) {
+  const winner = checkWin(board);
+  if (winner === player) return 100000 + depth;
+  if (winner !== 0) return -100000 - depth;
+  const moves = validColumns(board);
+  if (!moves.length || depth <= 0) return evaluate(board, player);
+  const nextPlayer = current === 1 ? 2 : 1;
+  const maximizing = current === player;
+  let best = maximizing ? -Infinity : Infinity;
+  // 中心列优先，提升剪枝效率。
+  const center = (COLS - 1) / 2;
+  moves.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+  for (const col of moves) {
+    const next = play(board, col, current);
+    const score = negamax(next, player, nextPlayer, depth - 1, alpha, beta);
+    if (maximizing) {
+      best = Math.max(best, score);
+      alpha = Math.max(alpha, best);
+    } else {
+      best = Math.min(best, score);
+      beta = Math.min(beta, best);
+    }
+    if (beta <= alpha) break;
+  }
+  return best;
+}
+
+function winningColumn(board, who, valid) {
+  for (const col of valid) {
+    const next = play(board, col, who);
+    if (next && checkWin(next) === who) return col;
+  }
+  return -1;
+}
+
+// 兼容旧签名 chooseMove(board, player, rng)；第四参数 difficulty 可传 'easy'|'normal'|'hard'|'expert'。
+export function chooseMove(board, player, rng = Math.random, difficulty = 'normal') {
   const valid = validColumns(board);
   if (!valid.length) return -1;
   const opponent = player === 1 ? 2 : 1;
   const random = typeof rng === 'function' ? rng : Math.random;
+  const tier = DIFFICULTIES.includes(difficulty) ? difficulty : 'normal';
 
-  function winningColumn(who) {
-    for (const col of valid) {
-      const row = landingRow(board, col);
-      if (row < 0) continue;
-      const copy = board.map((r) => r.slice());
-      copy[row][col] = who;
-      if (checkWin(copy) === who) return col;
-    }
-    return -1;
-  }
-
-  const win = winningColumn(player);
+  // 所有档位都先抓立即获胜、再堵对手的立即获胜。
+  const win = winningColumn(board, player, valid);
   if (win >= 0) return win;
-  const block = winningColumn(opponent);
+  const block = winningColumn(board, opponent, valid);
   if (block >= 0) return block;
 
+  if (tier === 'easy') {
+    const center = (COLS - 1) / 2;
+    let best = -1;
+    let bestScore = -Infinity;
+    for (const col of valid) {
+      const score = center - Math.abs(col - center) + random() * 0.9;
+      if (score > bestScore) {
+        bestScore = score;
+        best = col;
+      }
+    }
+    return best;
+  }
+
+  const depth = tier === 'expert' ? 6 : tier === 'hard' ? 4 : 2;
   const center = (COLS - 1) / 2;
-  let best = -1;
+  const ordered = valid.slice().sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+  let best = ordered[0];
   let bestScore = -Infinity;
-  for (const col of valid) {
-    const score = center - Math.abs(col - center) + random() * 0.9;
+  let alpha = -Infinity;
+  const beta = Infinity;
+  const ties = [];
+  for (const col of ordered) {
+    const next = play(board, col, player);
+    const score = negamax(next, player, opponent, depth - 1, alpha, beta)
+      + random() * (tier === 'normal' ? 6 : 0.01); // 低档加入少量噪声
     if (score > bestScore) {
       bestScore = score;
       best = col;
+      ties.length = 0;
+      ties.push(col);
+    } else if (score === bestScore) {
+      ties.push(col);
     }
+    alpha = Math.max(alpha, bestScore);
   }
   return best;
 }

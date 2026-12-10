@@ -29,7 +29,6 @@
   border-radius: 999px;
   background: linear-gradient(180deg, #67e8f9, #0891b2);
   box-shadow: 0 0 14px rgba(34, 211, 238, .65), inset 0 0 6px rgba(255, 255, 255, .35);
-  transition: top 70ms linear;
 }
 
 .pong-paddle--2 {
@@ -60,7 +59,21 @@
   pointer-events: none;
 }
 
+/* 发球倒计时数字 */
+.pong-serve {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: clamp(28px, 8%, 56px);
+  font-weight: 700;
+  color: #e0faff;
+  text-shadow: 0 0 18px rgba(34, 211, 238, .9);
+  pointer-events: none;
+  z-index: 5;
+}
+.pong-serve[hidden] { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
-  .pong-paddle { transition: none; }
   .pong-trail { display: none; }
 }

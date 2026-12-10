@@ -1,5 +1,8 @@
 import * as logic from '../logic/match.js';
 
+const BEST_KEY = 'best-moves:match';
+const LEVEL_KEY = 'level:match';
+
 export function createMatchView(ctx) {
   let cards = [];
   let nodes = [];
@@ -8,16 +11,39 @@ export function createMatchView(ctx) {
   let scores = [0, 0];
   let locked = false;
   let over = false;
+  let paused = false;
   let timer = 0;
-  const BEST_KEY = 'best-moves:match';
-  const bestMoves = () => {
-    const value = ctx.storage.get(BEST_KEY, null);
-    return typeof value === 'number' && value > 0 ? value : null;
-  };
+  let level = 1;
+  let cols = 4;
+  let rows = 4;
+
+  function readNum(key, fallback = 0) {
+    const value = ctx.storage.get(key, fallback);
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
+  }
+
+  function bestKeyFor(lv) {
+    return `${BEST_KEY}:${lv}`;
+  }
+
+  function bestMoves() {
+    return readNum(ctx.mode === 'duo' ? BEST_KEY : bestKeyFor(level), null);
+  }
 
   function build() {
     ctx.board.innerHTML = '';
-    cards = logic.createDeck();
+    if (ctx.mode === 'solo') {
+      const size = logic.deckSizeForLevel(level);
+      cols = size.cols;
+      rows = size.rows;
+      cards = logic.createDeck(Math.random, size.pairs);
+    } else {
+      cols = 4;
+      rows = 4;
+      cards = logic.createDeck();
+    }
+    // 直接设置 grid 列数，避免依赖未加载的 games-match.css。
+    ctx.board.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     nodes = cards.map((card) => {
       const node = document.createElement('button');
       node.type = 'button';
@@ -45,7 +71,7 @@ export function createMatchView(ctx) {
       ctx.hud.setExtra(`轮到玩家 ${turn + 1}`);
     } else {
       const best = bestMoves();
-      ctx.hud.setExtra(best ? `步数 · 最少 ${best}` : '步数');
+      ctx.hud.setExtra(`第 ${level} 关 · ${cols}×${rows}${best ? ` · 最少 ${best} 步` : ''}`);
     }
   }
 
@@ -60,24 +86,34 @@ export function createMatchView(ctx) {
     if (!isDuo) {
       const prev = bestMoves();
       const isRecord = prev === null || moves < prev;
-      if (isRecord) ctx.storage.set(BEST_KEY, moves);
-      desc = `共 ${moves} 步${isRecord ? ' · 新纪录！' : prev ? ` · 最少 ${prev} 步` : ''}`;
+      if (isRecord) ctx.storage.set(bestKeyFor(level), moves);
+      desc = `第 ${level} 关 · 共 ${moves} 步${isRecord ? ' · 新纪录！' : prev ? ` · 最少 ${prev} 步` : ''}`;
+      const nextLevel = level + 1;
+      ctx.hud.overlay(title, desc, {
+        actionLabel: '下一关',
+        onAction: () => {
+          level = nextLevel;
+          ctx.storage.set(LEVEL_KEY, level);
+          resetLevel();
+        },
+      });
       updateHud();
     } else {
       ctx.hud.saveBest(Math.max(scores[0], scores[1]));
+      ctx.hud.overlay(title, desc);
     }
-    ctx.hud.overlay(title, desc);
     ctx.announce(title);
   }
 
-  function indexAt(payload) {
-    const c = Math.max(0, Math.min(3, Math.floor((payload.x / 100) * 4)));
-    const r = Math.max(0, Math.min(3, Math.floor((payload.y / 100) * 4)));
-    return r * 4 + c;
+  function clearTimer() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = 0;
+    }
   }
 
-  function reset() {
-    clearTimeout(timer);
+  function resetLevel() {
+    clearTimer();
     locked = false;
     over = false;
     moves = 0;
@@ -89,34 +125,70 @@ export function createMatchView(ctx) {
     updateHud();
   }
 
+  function reset() {
+    level = ctx.mode === 'solo' ? Math.max(1, readNum(LEVEL_KEY, 1)) : 1;
+    resetLevel();
+  }
+
   return {
     start() {
       reset();
       ctx.setPad(false);
     },
     restart() { reset(); },
-    pause() {},
-    resume() {},
-    destroy() { clearTimeout(timer); },
+    pause() {
+      paused = true;
+      clearTimer();
+    },
+    resume() {
+      paused = false;
+      // 暂停时已翻开的错误配对：恢复后重新开始倒计时。
+      if (locked && !over) {
+        paused = false;
+        // 定时器在 pause 时已清除；这里用较短延时翻回。
+        timer = window.setTimeout(() => {
+          const open = cards.filter((card) => card.flipped && !card.matched).map((card) => card.id);
+          cards = logic.unflip(cards, open);
+          locked = false;
+          nodes.forEach((node) => node.classList.remove('is-wrong'));
+          sync();
+          if (ctx.mode === 'duo') turn = turn === 0 ? 1 : 0;
+          updateHud();
+        }, 760);
+      }
+    },
+    destroy() { clearTimer(); },
     handleInput(type, payload) {
-      if (type !== 'pointer' || payload.phase !== 'down' || locked || over) return;
-      const index = indexAt(payload);
+      if (type !== 'pointer' || payload.phase !== 'down' || locked || over || paused) return;
+      // DOM 命中：忽略 padding / gap，精确点到卡片。
+      const target = payload.event && payload.event.target;
+      let index = -1;
+      const node = target && target.closest ? target.closest('.match-card') : null;
+      if (node) index = nodes.indexOf(node);
+      if (index < 0) {
+        const c = Math.max(0, Math.min(cols - 1, Math.floor((payload.x / 100) * cols)));
+        const r = Math.max(0, Math.min(rows - 1, Math.floor((payload.y / 100) * rows)));
+        index = r * cols + c;
+      }
+      if (index < 0 || index >= cards.length) return;
       const result = logic.flip(cards, index);
       if (!result.changed) return;
       cards = result.cards;
       sync();
-      const c = index % 4;
-      const r = Math.floor(index / 4);
-      const x = ((c + 0.5) / 4) * 100;
-      const y = ((r + 0.5) / 4) * 100;
+      const c = index % cols;
+      const r = Math.floor(index / cols);
+      const x = ((c + 0.5) / cols) * 100;
+      const y = ((r + 0.5) / rows) * 100;
       if (result.mismatch) {
         moves += 1;
         locked = true;
         nodes.forEach((node) => node.classList.add('is-wrong'));
         const open = cards.filter((card) => card.flipped && !card.matched).map((card) => card.id);
         timer = window.setTimeout(() => {
+          if (paused) { timer = 0; return; }
           cards = logic.unflip(cards, open);
           locked = false;
+          timer = 0;
           nodes.forEach((node) => node.classList.remove('is-wrong'));
           sync();
           if (ctx.mode === 'duo') turn = turn === 0 ? 1 : 0;

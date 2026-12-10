@@ -1,7 +1,10 @@
 import * as logic from '../logic/pong.js';
+import { difficultyForLevel, scaleForLevel } from '../logic/progression.js';
 
 const TRAIL_COUNT = 5;
 const PADDLE_SPEED = 0.06; // 单位/毫秒
+const POINTER_RATE = 0.35; // 指针目标每毫秒最大位移（防止瞬移点球）
+const SERVE_MS = 900; // 发球倒计时
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function createPongView(ctx) {
@@ -11,12 +14,23 @@ export function createPongView(ctx) {
   let bestRally = 0;
   let p1Target = (logic.H - logic.PADDLE_H) / 2;
   let p2Target = (logic.H - logic.PADDLE_H) / 2;
+  let level = 1;
+  let wins = 0;
   const held = new Set();
   const paddleNodes = [];
   let ballNode = null;
   let netNode = null;
+  let serveNode = null;
   const trailNodes = [];
   let trail = [];
+  let aiOptions = { difficulty: 'easy', reactionMs: 340 };
+
+  function configureAi() {
+    aiOptions = {
+      difficulty: difficultyForLevel(level),
+      reactionMs: scaleForLevel(level, 360, 90, true),
+    };
+  }
 
   function build() {
     ctx.board.innerHTML = '';
@@ -45,6 +59,11 @@ export function createPongView(ctx) {
     ballNode = document.createElement('div');
     ballNode.className = 'pong-ball';
     ctx.board.appendChild(ballNode);
+
+    serveNode = document.createElement('div');
+    serveNode.className = 'pong-serve';
+    serveNode.hidden = true;
+    ctx.board.appendChild(serveNode);
   }
 
   function sync() {
@@ -63,12 +82,21 @@ export function createPongView(ctx) {
       node.style.left = `${(point.x / logic.W) * 100}%`;
       node.style.top = `${(point.y / logic.H) * 100}%`;
     });
+    if (serveNode) {
+      serveNode.hidden = !game.serving;
+      if (game.serving) {
+        const left = Math.ceil(Math.max(0, SERVE_MS - game.serveTimer) / 1000);
+        serveNode.textContent = String(left);
+      }
+    }
   }
 
   function updateHud() {
     if (!game) return;
     ctx.hud.setScore(`${game.p1.score} : ${game.p2.score}`);
-    ctx.hud.setExtra(`回合 ${game.rally}`);
+    ctx.hud.setExtra(ctx.mode === 'solo'
+      ? `第 ${level} 关 · 回合 ${game.rally}`
+      : `回合 ${game.rally}`);
   }
 
   function finish() {
@@ -83,7 +111,24 @@ export function createPongView(ctx) {
       ? `玩家 ${winner} 获胜`
       : (winner === 1 ? '你赢了！' : '电脑获胜');
     const desc = `比分 ${game.p1.score} : ${game.p2.score} · 最长回合 ${bestRally}`;
-    ctx.hud.overlay(title, desc);
+    if (ctx.mode === 'solo' && winner === 1 && game.p2.score < logic.WIN_SCORE) {
+      wins += 1;
+      const nextLevel = level + 1;
+      ctx.hud.overlay(title, `第 ${level} 关通过！${desc}`, {
+        actionLabel: `进入第 ${nextLevel} 关 →`,
+        onAction: () => {
+          level = nextLevel;
+          configureAi();
+          reset();
+          loop.play();
+        },
+      });
+    } else {
+      ctx.hud.overlay(title, desc, ctx.mode === 'solo' ? {
+        actionLabel: `重试第 ${level} 关`,
+        onAction: () => { reset(); loop.play(); },
+      } : undefined);
+    }
     ctx.announce(title);
   }
 
@@ -95,6 +140,7 @@ export function createPongView(ctx) {
     p2Target = (logic.H - logic.PADDLE_H) / 2;
     held.clear();
     trail = [];
+    configureAi();
     build();
     ctx.hud.hideOverlay();
     sync();
@@ -131,7 +177,12 @@ export function createPongView(ctx) {
     p1Target = clamp(p1Target, 0, logic.H - logic.PADDLE_H);
     p2Target = clamp(p2Target, 0, logic.H - logic.PADDLE_H);
 
-    const targets = { p1: p1Target, p2: ctx.mode === 'duo' ? p2Target : logic.aiTarget(game, 'normal') };
+    const targets = { p1: p1Target };
+    if (ctx.mode === 'duo') targets.p2 = p2Target;
+    else targets.ai = aiOptions;
+
+    // 发球倒计时结束前冻结球，但仍允许移动挡板。
+    if (game.serving && game.serveTimer >= SERVE_MS) logic.beginServe(game);
     const events = logic.step(game, slice, targets);
 
     if (game.rally > bestRally) bestRally = game.rally;
@@ -158,6 +209,8 @@ export function createPongView(ctx) {
 
   return {
     start() {
+      level = 1;
+      wins = 0;
       reset();
       loop.play();
     },
@@ -180,11 +233,12 @@ export function createPongView(ctx) {
       if (over || !game || type !== 'pointer') return;
       if (payload.phase !== 'down' && payload.phase !== 'move') return;
       const y = clamp((payload.y / 100) * logic.H - logic.PADDLE_H / 2, 0, logic.H - logic.PADDLE_H);
-      if (ctx.mode === 'duo' && payload.player === 2) {
-        p2Target = y;
-      } else {
-        p1Target = y;
-      }
+      const current = ctx.mode === 'duo' && payload.player === 2 ? p2Target : p1Target;
+      // 指针目标限速：快速甩动/点球不会把挡板瞬移到触点。
+      const rate = POINTER_RATE * 16;
+      const next = clamp(current + clamp(y - current, -rate, rate), 0, logic.H - logic.PADDLE_H);
+      if (ctx.mode === 'duo' && payload.player === 2) p2Target = next;
+      else p1Target = next;
     },
   };
 }

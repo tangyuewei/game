@@ -1,4 +1,5 @@
 import * as logic from '../logic/snakeduel.js';
+import { difficultyForLevel } from '../logic/progression.js';
 
 const DIRS = {
   up: { x: 0, y: -1 }, down: { x: 0, y: 1 },
@@ -19,9 +20,13 @@ export function createSnakeDuelView(ctx) {
   let over = false;
   let interval = 140;
   let lastDeaths = [];
+  let level = 1;
 
   // 每个玩家当前方向输入（来自按住的键 / 手柄 / 指针 / 滑动）
   let inputDir = [null, null];
+  // 非键盘输入（pad / 指针 / 滑动）只保留一个 tick；滑动期间屏蔽指针方向。
+  let transientDir = [null, null];
+  let swiping = false;
   // 按住的键栈：最后按下且仍未松开的键优先
   const keyStack = [[], []];
   const segNodes = [[], []];
@@ -45,11 +50,20 @@ export function createSnakeDuelView(ctx) {
     keyStack[0].length = 0;
     keyStack[1].length = 0;
     inputDir = [null, null];
+    transientDir = [null, null];
+    swiping = false;
   }
 
-  function setDir(player, dirName) {
+  // keyboard：持续按住直到 keyup；其他来源：只保留一个 tick。
+  function setDir(player, dirName, transient = false) {
     if (!DIRS[dirName]) return;
-    inputDir[player] = DIRS[dirName];
+    if (transient) {
+      transientDir[player] = DIRS[dirName];
+      inputDir[player] = DIRS[dirName];
+    } else {
+      transientDir[player] = null;
+      recomputeHeld(player);
+    }
   }
 
   function ensureNodes() {
@@ -104,6 +118,7 @@ export function createSnakeDuelView(ctx) {
     ctx.hud.setScore(`${game.snakes[0].score} : ${game.snakes[1].score}`);
     const alive = game.snakes.map((s) => (s.alive ? '存活' : '淘汰'));
     let extra = `P1 ${alive[0]} / P2 ${alive[1]}`;
+    if (ctx.mode === 'solo') extra = `第 ${level} 关 · P1 ${alive[0]} / 电脑 ${alive[1]}`;
     if (reasonText) extra += ` · ${reasonText}`;
     ctx.hud.setExtra(extra);
   }
@@ -115,8 +130,24 @@ export function createSnakeDuelView(ctx) {
     ctx.fx.shake();
     const title = game.winner === 1 ? '玩家 1 获胜' : game.winner === 2 ? '玩家 2 获胜' : '同归于尽';
     const desc = `比分 ${game.snakes[0].score} : ${game.snakes[1].score}`;
-    if (ctx.mode === 'solo') ctx.hud.saveBest(game.snakes[0].score);
-    ctx.hud.overlay(title, desc);
+    if (ctx.mode === 'solo') {
+      ctx.hud.saveBest(game.snakes[0].score);
+      const won = game.winner === 1;
+      if (won) {
+        level += 1;
+        ctx.storage.set('level:snakeduel', level);
+        ctx.hud.overlay(title, `${desc} · 进入第 ${level} 关`, {
+          actionLabel: '下一关',
+          onAction: () => reset(),
+        });
+      } else {
+        level = 1;
+        ctx.storage.set('level:snakeduel', level);
+        ctx.hud.overlay(title, desc, { actionLabel: '再来一局', onAction: () => reset() });
+      }
+    } else {
+      ctx.hud.overlay(title, desc);
+    }
     ctx.announce(title);
   }
 
@@ -125,9 +156,15 @@ export function createSnakeDuelView(ctx) {
     const beforeHeads = game.snakes.map((s) => ({ ...s.body[0] }));
     const dirs = game.snakes.map((snake, i) => {
       if (!snake.alive) return snake.dir;
-      if (ctx.mode === 'solo' && i === 1) return logic.aiDir(game, 1, Math.random);
+      if (ctx.mode === 'solo' && i === 1) {
+        return logic.aiDir(game, 1, Math.random, difficultyForLevel(level));
+      }
       return inputDir[i] || snake.dir;
     });
+    // 非键盘方向输入只作用于本 tick，之后回到按键按住状态（若有）。
+    for (let i = 0; i < 2; i += 1) if (transientDir[i]) recomputeHeld(i);
+    transientDir = [null, null];
+    swiping = false;
 
     const events = logic.step(game, dirs);
     lastDeaths = events.deaths;
@@ -144,7 +181,9 @@ export function createSnakeDuelView(ctx) {
       });
     }
 
-    interval = Math.max(80, 140 - (game.snakes[0].score + game.snakes[1].score) * 0.6);
+    // 速度仅由玩家自己的得分决定（单人跟随关卡提升，双人各自按自己的分数）。
+    const ownScore = ctx.mode === 'solo' ? game.snakes[0].score : 0;
+    interval = Math.max(80, 140 - ownScore * 0.6);
     render();
 
     let reason = '';
@@ -160,6 +199,10 @@ export function createSnakeDuelView(ctx) {
     accumulator = 0;
     interval = 140;
     lastDeaths = [];
+    if (ctx.mode === 'solo') {
+      const saved = ctx.storage.get('level:snakeduel', 1);
+      level = Number.isFinite(saved) && saved >= 1 ? Math.floor(saved) : 1;
+    }
     clearInputs();
     game = logic.createGame(ctx.mode);
     segNodes.forEach((nodes) => nodes.forEach((node) => node.remove()));
@@ -238,22 +281,24 @@ export function createSnakeDuelView(ctx) {
       if (type === 'key') {
         // 键盘已由 document 监听处理；这里主要服务屏幕方向键（pad）
         if (ctx.mode === 'solo' && player === 1) return;
-        setDir(player, payload.dir);
+        setDir(player, payload.dir, true);
         return;
       }
       if (type === 'swipe') {
         if (ctx.mode === 'solo' && player === 1) return;
-        setDir(player, payload.dir);
+        swiping = true;
+        setDir(player, payload.dir, true);
         return;
       }
       if (type === 'pointer') {
         if (ctx.mode === 'solo' && player === 1) return;
+        if (swiping) return; // 滑动手势期间忽略指针转向
         if (!game || !game.snakes[player].alive) return;
         const head = cellPercent(player);
         const dx = payload.x - head.x;
         const dy = payload.y - head.y;
         if (Math.max(Math.abs(dx), Math.abs(dy)) < 3) return;
-        setDir(player, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+        setDir(player, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'), true);
       }
     },
   };

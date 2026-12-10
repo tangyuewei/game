@@ -92,3 +92,39 @@ export function toggleFlag(grid, r, c) {
 export function countFlags(grid) {
   return grid.reduce((sum, row) => sum + row.filter((cell) => cell.flagged).length, 0);
 }
+
+// Open every hidden neighbour of a revealed numbered cell once enough flags surround it.
+export function chord(grid, r, c) {
+  const base = cloneGrid(grid);
+  const cell = base[r] && base[r][c];
+  if (!cell || !cell.revealed || cell.mine || !cell.adj) {
+    return { grid: base, opened: [], boom: false, won: false };
+  }
+  const neighbours = [];
+  let flagged = 0;
+  for (let dr = -1; dr <= 1; dr += 1) {
+    for (let dc = -1; dc <= 1; dc += 1) {
+      if (!dr && !dc) continue;
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr < 0 || nr >= base.length || nc < 0 || nc >= base[0].length) continue;
+      const other = base[nr][nc];
+      if (other.flagged) flagged += 1;
+      else if (!other.revealed) neighbours.push([nr, nc]);
+    }
+  }
+  if (!neighbours.length || flagged < cell.adj) {
+    return { grid: base, opened: [], boom: false, won: false };
+  }
+  let next = base;
+  const opened = [];
+  let boom = false;
+  for (const [nr, nc] of neighbours) {
+    const result = reveal(next, nr, nc);
+    next = result.grid;
+    opened.push(...result.opened);
+    if (result.boom) { boom = true; break; }
+  }
+  const won = !boom && next.every((row) => row.every((item) => item.mine || item.revealed));
+  return { grid: next, opened, boom, won };
+}

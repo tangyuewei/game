@@ -129,30 +129,101 @@ export function play(game, r, c) {
   };
 }
 
-function cornerBonus(r, c) {
-  const isCorner = (r === 0 || r === SIZE - 1) && (c === 0 || c === SIZE - 1);
-  if (isCorner) return 100;
-  // 角落旁的两格（X 位 / C 位）通常是坏棋，略作惩罚。
-  const nearCorner = (r === 0 || r === 1 || r === SIZE - 1 || r === SIZE - 2)
-    && (c === 0 || c === 1 || c === SIZE - 1 || c === SIZE - 2);
-  return nearCorner ? -12 : 0;
+// 位置权重表：角落极稳，角旁 X/C 位危险，边线次之。
+const WEIGHTS = [
+  [120, -20, 20,  5,  5, 20, -20, 120],
+  [-20, -40, -5, -5, -5, -5, -40, -20],
+  [ 20,  -5, 15,  3,  3, 15,  -5,  20],
+  [  5,  -5,  3,  3,  3,  3,  -5,   5],
+  [  5,  -5,  3,  3,  3,  3,  -5,   5],
+  [ 20,  -5, 15,  3,  3, 15,  -5,  20],
+  [-20, -40, -5, -5, -5, -5, -40, -20],
+  [120, -20, 20,  5,  5, 20, -20, 120],
+];
+
+const CORNERS = [[0, 0], [0, SIZE - 1], [SIZE - 1, 0], [SIZE - 1, SIZE - 1]];
+
+function hasStableCorner(board, player) {
+  return CORNERS.some(([r, c]) => board[r][c] === player);
 }
 
-// 简单 AI：贪心吃子最多，兼顾角落偏好；同分时用 rng 打破平局（确定性给定 rng）。
-export function chooseMove(board, player, rng = Math.random) {
+// 局面评估：行动力（可走步数差）+ 角稳定 + 加权 discs + 终局子数差。
+function evaluate(board, player) {
+  const other = opponent(player);
+  const mine = legalMoves(board, player).length;
+  const theirs = legalMoves(board, other).length;
+  const total = mine + theirs;
+  let positional = 0;
+  let d1 = 0; let d2 = 0;
+  for (let r = 0; r < SIZE; r += 1) {
+    for (let c = 0; c < SIZE; c += 1) {
+      if (board[r][c] === player) { positional += WEIGHTS[r][c]; d1 += 1; }
+      else if (board[r][c] === other) { positional -= WEIGHTS[r][c]; d2 += 1; }
+    }
+  }
+  let score = positional;
+  // 行动力：中局权重高，能走的一方掌握主动。
+  score += (total ? ((mine - theirs) / total) * 60 : 0);
+  // 角稳定：角落一旦占据很难被翻，权重很高。
+  if (hasStableCorner(board, player)) score += 80;
+  if (hasStableCorner(board, other)) score -= 80;
+  // 终局（无空格）按子数差决胜。
+  const empty = board.reduce((n, row) => n + row.filter((v) => v === 0).length, 0);
+  if (empty === 0) score += (d1 - d2) * 5;
+  return score;
+}
+
+// 极大极小 + alpha-beta；无子可下时自动 pass（换手但棋盘不变）。
+function negamax(board, player, depth, alpha, beta) {
+  const moves = legalMoves(board, player);
+  if (depth === 0) return evaluate(board, player);
+  if (!moves.length) {
+    if (!legalMoves(board, opponent(player)).length) {
+      // 双方均无棋可下：终局评估。
+      return evaluate(board, player);
+    }
+    return -negamax(board, opponent(player), depth - 1, -beta, -alpha);
+  }
+  let best = -Infinity;
+  for (const move of moves) {
+    const next = board.map((row) => row.slice());
+    next[move.r][move.c] = player;
+    for (const [rr, cc] of move.flips) next[rr][cc] = player;
+    const score = -negamax(next, opponent(player), depth - 1, -beta, -alpha);
+    if (score > best) best = score;
+    if (score > alpha) alpha = score;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+// 极大极小 AI，带难度分级。保留签名 chooseMove(board, player, rng)。
+// difficulty 可为 'easy'|'normal'|'hard'|'expert' 或 0..1 数值。
+export function chooseMove(board, player, rng = Math.random, difficulty = 'normal') {
   const moves = legalMoves(board, player);
   if (!moves.length) return null;
-  let best = -Infinity;
+  const tier = typeof difficulty === 'number'
+    ? (difficulty < 0.34 ? 'easy' : difficulty < 0.7 ? 'normal' : 'hard')
+    : (['easy', 'normal', 'hard', 'expert'].includes(difficulty) ? difficulty : 'normal');
+  const depth = { easy: 1, normal: 2, hard: 3, expert: 4 }[tier];
+  const noise = tier === 'easy' ? 40 : tier === 'normal' ? 8 : 0;
+  const other = opponent(player);
+  let bestScore = -Infinity;
   let picks = [];
   for (const move of moves) {
-    const score = move.flips.length + cornerBonus(move.r, move.c);
-    if (score > best) {
-      best = score;
+    const next = board.map((row) => row.slice());
+    next[move.r][move.c] = player;
+    for (const [rr, cc] of move.flips) next[rr][cc] = player;
+    let score;
+    if (depth <= 1) score = evaluate(next, player);
+    else score = -negamax(next, other, depth - 1, -Infinity, Infinity);
+    score += rng() * noise;
+    if (score > bestScore) {
+      bestScore = score;
       picks = [move];
-    } else if (score === best) {
+    } else if (score === bestScore) {
       picks.push(move);
     }
   }
-  const index = Math.floor(rng() * picks.length) % picks.length;
-  return picks[index];
+  return picks[Math.floor(rng() * picks.length) % picks.length];
 }

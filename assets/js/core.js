@@ -7,6 +7,7 @@ let currentCtrl = null;
 let cleanups = [];
 let toastTimer = 0;
 let paused = false;
+let overlayAction = null;
 
 const state = { mode: 'solo' };
 const gyro = { active: false, base: null, lastAt: 0, lastDir: '' };
@@ -140,6 +141,8 @@ function buildCtx(def, mode) {
   board.classList.remove('is-shaking', 'is-flash');
   els.fx.innerHTML = '';
   els.overlay.hidden = true;
+  overlayAction = null;
+  els.overlayAction.textContent = '再来一局';
   els.score.textContent = '0';
   els.best.textContent = String(storage.get(`best:${def.id}`, 0));
   els.extra.hidden = true;
@@ -178,9 +181,12 @@ function buildCtx(def, mode) {
       }
       return false;
     },
-    overlay(title, desc) {
+    overlay(title, desc, options) {
       els.overlayTitle.textContent = title;
       els.overlayDesc.textContent = desc || '';
+      const label = options && options.actionLabel ? options.actionLabel : '再来一局';
+      els.overlayAction.textContent = label;
+      overlayAction = options && typeof options.onAction === 'function' ? options.onAction : null;
       els.overlay.hidden = false;
     },
     hideOverlay() {
@@ -348,7 +354,8 @@ function onKeyDown(event) {
   }
   if (event.code === 'KeyR') {
     event.preventDefault();
-    restart();
+    // 长按 R 时忽略操作系统的连发，避免连续重开
+    if (!event.repeat) restart();
     return;
   }
   const table = {
@@ -358,6 +365,8 @@ function onKeyDown(event) {
   const dir = table[event.code];
   const isAction = event.code === 'Space' || event.code === 'KeyF' || event.code === 'Enter';
   if (!dir && !isAction) return;
+  // 方向键/动作键交给视图自行处理按住语义，屏蔽 OS 连发防止约 30 次/秒的误触
+  if (event.repeat) return;
   event.preventDefault();
   const player = state.mode === 'duo' && (event.code.startsWith('Arrow') || event.code === 'Enter') ? 2 : 1;
   dispatch('key', { dir, action: isAction, player });
@@ -480,7 +489,12 @@ function attachGlobalEvents() {
   els.restart.addEventListener('click', restart);
   els.pause.addEventListener('click', togglePause);
   els.gyro.addEventListener('click', toggleGyro);
-  els.overlayAction.addEventListener('click', restart);
+  els.overlayAction.addEventListener('click', () => {
+    const action = overlayAction;
+    overlayAction = null;
+    if (action) action();
+    else restart();
+  });
   for (const btn of els.modes) {
     btn.addEventListener('click', () => {
       if (state.mode === btn.dataset.mode) return;

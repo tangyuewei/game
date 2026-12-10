@@ -37,6 +37,16 @@ npm test
 
 **体感模式**：点击舞台上的「◎ 体感」开启。iOS 会在用户手势中请求授权，授权被拒或设备不支持时自动回退触屏。开启后以当前姿态为零点，倾斜超过 18° 触发一次动作，带 320ms 冷却；再次点击按钮关闭。
 
+## 玩法与难度递进
+
+单人模式下，多款游戏支持「通关 → 下一关 → 难度递增」的持续挑战：胜利后浮层提供「进入下一关」按钮，关卡进度写入 `localStorage`，最高纪录记录最远关卡。难度通过统一的 `assets/js/logic/progression.js`（`levelFactor` / `difficultyForLevel` / `scaleForLevel`）按关卡平滑提升 AI 反应、精度与节奏，双人模式保持公平对抗。
+
+- **电脑对手**：井字棋 / 四子棋 / 五子棋 / 翻转棋 / 跳棋升级为带难度分级的搜索 AI；弹球对战、坦克对决、贪吃蛇对战、空气曲棍球、海战棋的 AI 均加入预判、绕障、闪避或搜索能力，低难度可被击败。
+- **手感优化**：坦克鼠标瞄准加入死区、迟滞、转向冷却与平滑；移动加节拍门控防止瞬移；全局屏蔽按键 OS 连发；暂停态统一拦截输入。
+- **输入精确性**：雷区/井字棋/四子棋/记忆配对改用 DOM 命中定位，消除 padding/gap 造成的错位；长按不再误触发重复操作。
+
+逐游戏分析、优先级与落地状态见 [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md)。
+
 ## 架构
 
 ```
@@ -46,8 +56,11 @@ assets/css/games.css        十六款游戏的棋盘与专用动画
 assets/js/core.js           注册表、hash 路由、HUD、特效、键鼠/触屏/体感输入分发
 assets/js/app.js            游戏元数据注册与启动
 assets/js/logic/*.js        纯逻辑：规则判定，无 DOM，可直接单测
+assets/js/logic/progression.js  统一关卡 / 难度递进工具
 assets/js/games/*-view.js   视图层：DOM 渲染、动画调度、输入适配
-tests/logic.test.js         22 项纯逻辑测试
+tests/logic.test.js         22 项基础逻辑测试
+tests/new-games.test.js     35 项新增游戏逻辑测试
+tests/tank-improvements.test.js  9 项坦克 AI / 关卡测试
 ```
 
 逻辑与视图分离：判定只读逻辑状态，不读 DOM 位置；动效层 `pointer-events: none`，不会改变玩法。`prefers-reduced-motion: reduce` 下循环动画与粒子关闭，游戏仍可进行。

@@ -1,14 +1,34 @@
 import * as logic from '../logic/tank.js';
+import { difficultyForLevel, scaleForLevel } from '../logic/progression.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const KEY_DIR = {
   KeyW: { player: 0, dir: 'up' }, KeyS: { player: 0, dir: 'down' },
   KeyA: { player: 0, dir: 'left' }, KeyD: { player: 0, dir: 'right' },
-  ArrowUp: { player: 1, dir: 'up' }, ArrowDown: { player: 1, dir: 'down' },
-  ArrowLeft: { player: 1, dir: 'left' }, ArrowRight: { player: 1, dir: 'right' },
 };
-const KEY_FIRE = { Space: 0, Enter: 1 };
-const AI_COOLDOWN = 320; // 毫秒，AI 两次决策间隔
+const KEY_FIRE = { Space: 0 };
+
+// 鼠标瞄准：死区 + 迟滞 + 转向冷却 + 指数平滑，避免轻微抖动就掉头。
+const AIM_DEADZONE = 8; // 百分比，距离坦克小于该值不转向
+const AIM_HYSTERESIS = 1.35; // 新方向须比当前方向强 35% 才切换
+const TURN_COOLDOWN = 110; // 毫秒，两次转向最小间隔
+const AIM_SMOOTH = 0.28; // 目标角度的指数平滑系数
+const AIM_DECAY = 560; // 毫秒，停止移动后鼠标瞄准的保持时间
+const MOVE_INTERVAL = 120; // 毫秒，坦克每格移动节拍；防止逐帧(60Hz)瞬移
+
+function angleToDir(angle) {
+  if (angle >= -Math.PI / 4 && angle < Math.PI / 4) return 'right';
+  if (angle >= Math.PI / 4 && angle < 3 * Math.PI / 4) return 'down';
+  if (angle >= -3 * Math.PI / 4 && angle < -Math.PI / 4) return 'up';
+  return 'left';
+}
+
+function angleDelta(from, to) {
+  let d = to - from;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
 
 export function createTankView(ctx) {
   let state = null;
@@ -16,9 +36,12 @@ export function createTankView(ctx) {
   let finished = false;
   let boardBuilt = false;
   let aiTimer = 0;
-  let aiFlip = false;
+  let moveTimer = 0;
+  let level = 1;
+  let paused = false;
+  let aim = null;
+  const aimNode = { current: null };
 
-  // 每个玩家维护一个「按下顺序」栈：持续按住时，最后按下的方向优先。
   const dirStacks = [[], []];
   const wallsNode = { current: null };
   const tanksNode = [null, null];
@@ -27,6 +50,11 @@ export function createTankView(ctx) {
 
   function pctX(x) { return ((x + 0.5) / logic.COLS) * 100; }
   function pctY(y) { return ((y + 0.5) / logic.ROWS) * 100; }
+
+  function loadLevel() {
+    const stored = Number(ctx.storage.get(`tank:level`, 1));
+    level = Number.isFinite(stored) && stored >= 1 ? Math.floor(stored) : 1;
+  }
 
   function buildBoard() {
     ctx.board.innerHTML = '';
@@ -49,30 +77,41 @@ export function createTankView(ctx) {
       ctx.board.appendChild(tank);
     }
 
+    const aimNodeEl = document.createElement('div');
+    aimNodeEl.className = 'tank-aim';
+    aimNodeEl.hidden = true;
+    aimNode.current = aimNodeEl;
+    ctx.board.appendChild(aimNodeEl);
+
     const bullets = document.createElement('div');
     bullets.className = 'tank-bullets';
     ctx.board.appendChild(bullets);
     bulletNodes.current = bullets;
 
+    renderWalls();
+    boardBuilt = true;
+  }
+
+  function renderWalls() {
+    const container = wallsNode.current;
+    if (!container) return;
+    container.innerHTML = '';
     state.walls.forEach((w) => {
       const node = document.createElement('span');
       node.className = 'tank-wall';
       node.style.setProperty('--x', `${(w.x / logic.COLS) * 100}%`);
       node.style.setProperty('--y', `${(w.y / logic.ROWS) * 100}%`);
-      wallsNode.current.appendChild(node);
+      container.appendChild(node);
     });
-
-    boardBuilt = true;
   }
 
   function updateHud() {
-    const hp = (p) => '♥'.repeat(Math.max(0, state.tanks[p].hp)) + '♡'.repeat(Math.max(0, logic.MAX_HP - state.tanks[p].hp));
+    const hpText = (p) => '♥'.repeat(Math.max(0, state.tanks[p].hp))
+      + '♡'.repeat(Math.max(0, state.maxHp[p] - state.tanks[p].hp));
     ctx.hud.setScore(`${state.hits[0]} : ${state.hits[1]}`);
-    if (ctx.mode === 'duo') {
-      ctx.hud.setExtra(`P1 ${hp(0)} · P2 ${hp(1)}`);
-    } else {
-      ctx.hud.setExtra(`我方 ${hp(0)} · 敌方 ${hp(1)}`);
-    }
+    ctx.hud.setExtra(`第 ${level} 关 · ${ctx.mode === 'duo'
+      ? `P1 ${hpText(0)} · P2 ${hpText(1)}`
+      : `我方 ${hpText(0)} · 敌方 ${hpText(1)}`}`);
   }
 
   function sync() {
@@ -103,6 +142,16 @@ export function createTankView(ctx) {
       node.style.setProperty('--x', pctX(b.x));
       node.style.setProperty('--y', pctY(b.y));
     });
+
+    if (aim && aimNode.current) {
+      const t = state.tanks[0];
+      aimNode.current.hidden = false;
+      aimNode.current.style.setProperty('--x', `${(t.x / logic.COLS) * 100}%`);
+      aimNode.current.style.setProperty('--y', `${(t.y / logic.ROWS) * 100}%`);
+      aimNode.current.style.setProperty('--aim', `${aim.angle}rad`);
+    } else if (aimNode.current) {
+      aimNode.current.hidden = true;
+    }
   }
 
   function handleEvents(result) {
@@ -131,76 +180,106 @@ export function createTankView(ctx) {
     loop.pause();
     ctx.fx.flash();
     const player = winner === 0 ? '玩家 1' : '玩家 2';
-    const title = ctx.mode === 'duo' ? `${player} 获胜` : winner === 0 ? '你赢了！' : ' AI 获胜';
+    const title = ctx.mode === 'duo' ? `${player} 获胜` : winner === 0 ? `第 ${level} 关突破！` : 'AI 获胜';
     const desc = `比分 ${state.hits[0]} : ${state.hits[1]}`;
-    if (ctx.mode === 'solo' && winner === 0) ctx.hud.saveBest(state.hits[0]);
-    ctx.hud.overlay(title, desc);
+
+    if (ctx.mode === 'solo' && winner === 0) {
+      const next = level + 1;
+      ctx.storage.set('tank:level', next);
+      if (next > Number(ctx.storage.get('best:tank', 0))) ctx.hud.saveBest(next);
+      ctx.hud.overlay(title, `${desc} · 即将进入第 ${next} 关`, {
+        actionLabel: '进入下一关 →',
+        onAction: () => {
+          level = next;
+          reset();
+          loop.play();
+        },
+      });
+    } else {
+      if (ctx.mode === 'duo') ctx.hud.saveBest(Math.max(state.hits[0], state.hits[1]));
+      ctx.hud.overlay(title, desc, { actionLabel: '再来一局' });
+    }
     ctx.announce(title);
   }
 
   function reset() {
     finished = false;
-    aiTimer = 0;
-    aiFlip = false;
+    aiTimer = scaleForLevel(level, 520, 170, true);
+    moveTimer = 0;
+    aim = null;
     dirStacks[0].length = 0;
     dirStacks[1].length = 0;
-    state = logic.createGame(ctx.mode);
+    state = logic.createGame(ctx.mode, Math.random, level);
     ctx.hud.hideOverlay();
     if (!boardBuilt) buildBoard();
-    else {
-      ctx.board.querySelectorAll('.tank-wall').forEach((n) => n.remove());
-      state.walls.forEach((w) => {
-        const node = document.createElement('span');
-        node.className = 'tank-wall';
-        node.style.setProperty('--x', `${(w.x / logic.COLS) * 100}%`);
-        node.style.setProperty('--y', `${(w.y / logic.ROWS) * 100}%`);
-        wallsNode.current.appendChild(node);
-      });
-    }
+    else renderWalls();
     sync();
     updateHud();
   }
 
-  // —— AI：交替轴逼近玩家，共线且冷却就绪时开火 ——
+  // —— AI：使用纯逻辑 aiPlan 做 BFS 绕障 + 火线规避 + 共线预判射击 ——
   function aiStep(dt) {
     const ai = state.tanks[1];
     const human = state.tanks[0];
     if (!ai.alive || !human.alive || state.over) return;
     aiTimer -= dt;
     if (aiTimer > 0) return;
-    aiTimer = AI_COOLDOWN;
-    aiFlip = !aiFlip;
+    const tier = difficultyForLevel(level);
+    const config = logic.aiConfig(tier, level);
+    aiTimer = config.reaction;
 
-    if (logic.hasLineOfSight(state, 1, 0)) {
-      const d = ai.y === human.y
-        ? (human.x > ai.x ? 'right' : 'left')
-        : (human.y > ai.y ? 'down' : 'up');
-      logic.move(state, 1, d);
-      logic.shoot(state, 1);
-      return;
-    }
+    const plan = logic.aiPlan(state, 1, { difficulty: tier, level });
+    if (!plan) return;
+    if (plan.dir) logic.move(state, 1, plan.dir);
+    if (plan.shoot) logic.shoot(state, 1);
+  }
 
-    const dx = human.x - ai.x;
-    const dy = human.y - ai.y;
-    const preferred = aiFlip
-      ? (dx !== 0 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'))
-      : (dy !== 0 ? (dy > 0 ? 'down' : 'up') : (dx > 0 ? 'right' : 'left'));
-    const result = logic.move(state, 1, preferred);
-    if (result.blocked) {
-      const alternatives = ['up', 'down', 'left', 'right'].filter((d) => d !== preferred && logic.DIRS[d].x !== -logic.DIRS[preferred].x);
-      for (const d of alternatives) {
-        if (logic.move(state, 1, d).moved) break;
-      }
+  // 鼠标瞄准：百分比坐标 → 相对玩家坦克的角度；死区 + 迟滞 + 冷却 + 平滑。
+  function aimAt(xPct, yPct, force = false) {
+    const tank = state && state.tanks[0];
+    if (!tank || !tank.alive || finished || paused) return;
+    const dx = xPct - pctX(tank.x);
+    const dy = yPct - pctY(tank.y);
+    const dist = Math.hypot(dx, dy);
+    if (dist < AIM_DEADZONE && !force) return; // 死区：靠近炮塔时忽略，避免抖动
+    const raw = Math.atan2(dy, dx);
+    const now = performance.now();
+    if (!aim || now - aim.at > AIM_DECAY) {
+      aim = { angle: raw, at: now, turnAt: 0 };
+    } else if (force) {
+      // 点击开火时立即对准，避免平滑滞后导致射向旧方向
+      aim.angle = raw;
+      aim.at = now;
+    } else {
+      aim.angle += angleDelta(aim.angle, raw) * AIM_SMOOTH;
+      aim.at = now;
     }
+    const wanted = angleToDir(aim.angle);
+    if (wanted === tank.dir) return;
+    if (!force) {
+      // 迟滞：新方向必须显著优于当前方向，且两次转向间隔足够长
+      if (now - (aim.turnAt || 0) < TURN_COOLDOWN) return;
+      const dirStrength = { right: Math.cos(aim.angle), down: Math.sin(aim.angle),
+        left: -Math.cos(aim.angle), up: -Math.sin(aim.angle) };
+      const currentStrength = dirStrength[tank.dir];
+      if (currentStrength > 0 && dirStrength[wanted] < currentStrength * AIM_HYSTERESIS) return;
+    }
+    aim.turnAt = now;
+    logic.face(state, 0, wanted);
+    sync();
   }
 
   loop = ctx.loop((dt) => {
-    if (finished || state.over) return;
+    if (finished || state.over || paused) return;
     if (ctx.mode === 'solo') aiStep(dt);
 
-    for (let p = 0; p < 2; p += 1) {
-      const dir = dirStacks[p][dirStacks[p].length - 1];
-      if (dir) logic.move(state, p, dir);
+    moveTimer -= dt;
+    if (moveTimer <= 0) {
+      moveTimer = MOVE_INTERVAL;
+      for (let p = 0; p < 2; p += 1) {
+        const dir = dirStacks[p][dirStacks[p].length - 1];
+        if (dir) logic.move(state, p, dir);
+      }
     }
     const result = logic.step(state, dt);
     handleEvents(result);
@@ -230,16 +309,15 @@ export function createTankView(ctx) {
     if (event.repeat) return;
     const mapping = KEY_DIR[event.code];
     if (mapping) {
-      const player = mapping.player;
-      if (ctx.mode === 'solo' && player === 1) return;
-      pressDir(player, mapping.dir);
+      if (ctx.mode === 'solo' && mapping.player === 1) return;
+      pressDir(mapping.player, mapping.dir);
       event.preventDefault();
       return;
     }
     if (Object.prototype.hasOwnProperty.call(KEY_FIRE, event.code)) {
-      const player = KEY_FIRE[event.code];
-      if (ctx.mode === 'solo' && player === 1) return;
-      logic.shoot(state, player);
+      if (ctx.mode === 'solo' && KEY_FIRE[event.code] === 1) return;
+      if (paused || finished) return;
+      logic.shoot(state, KEY_FIRE[event.code]);
       sync();
       updateHud();
       event.preventDefault();
@@ -251,25 +329,41 @@ export function createTankView(ctx) {
     if (mapping) releaseDir(mapping.player, mapping.dir);
   }
 
+  // 桌面端鼠标悬停瞄准：core 仅在按住按键时转发 move，这里直接监听棋盘以获得
+  // 无需按住右键的平滑瞄准体验；点击开火仍走 core 的统一 pointer 分发。
+  function onBoardPointer(event) {
+    if (ctx.mode !== 'solo') return;
+    const rect = ctx.board.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const force = event.type === 'pointerdown';
+    aimAt(((event.clientX - rect.left) / rect.width) * 100,
+      ((event.clientY - rect.top) / rect.height) * 100, force);
+  }
+  ctx.listen(ctx.board, 'pointermove', onBoardPointer);
+  ctx.listen(ctx.board, 'pointerdown', onBoardPointer);
   ctx.listen(document, 'keydown', onKeyDown);
   ctx.listen(document, 'keyup', onKeyUp);
 
   return {
     start() {
+      loadLevel();
       reset();
       ctx.setPad(true);
       loop.play();
     },
     restart() {
+      loadLevel();
       clearHeld();
       reset();
       loop.play();
     },
     pause() {
+      paused = true;
       loop.pause();
       clearHeld();
     },
     resume() {
+      paused = false;
       clearHeld();
       if (!finished) loop.play();
     },
@@ -278,7 +372,7 @@ export function createTankView(ctx) {
       clearHeld();
     },
     handleInput(type, payload) {
-      if (finished || !state) return;
+      if (finished || !state || paused) return;
       const player = clamp((payload.player || 1) - 1, 0, 1);
       if (ctx.mode === 'solo' && player === 1) return;
       if (type === 'key') {
@@ -291,11 +385,15 @@ export function createTankView(ctx) {
         }
         return;
       }
-      if (type === 'pointer' && payload.phase === 'down') {
-        // 轻触/点击即开火（触屏与鼠标）；移动方向仍以键盘为主
-        logic.shoot(state, player);
-        sync();
-        updateHud();
+      if (type === 'pointer') {
+        if (player === 0 && (payload.phase === 'move' || payload.phase === 'down')) {
+          aimAt(payload.x, payload.y, payload.phase === 'down');
+        }
+        if (payload.phase === 'down') {
+          logic.shoot(state, player);
+          sync();
+          updateHud();
+        }
       }
     },
   };

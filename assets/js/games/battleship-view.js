@@ -1,4 +1,5 @@
 import * as logic from '../logic/battleship.js';
+import { difficultyForLevel } from '../logic/progression.js';
 
 const CELL = 100 / logic.SIZE;
 const AI_DELAY = 350;
@@ -71,9 +72,13 @@ export function createBattleshipView(ctx) {
   let destroyed = false;
   let aiTimer = null; // { handle, run }
   let pendingAi = false;
-  let wins = 0;
-  let losses = 0;
+  let wins = ctx.storage.get('battleship:wins', 0);
+  let losses = ctx.storage.get('battleship:losses', 0);
+  let streak = ctx.storage.get('battleship:streak', 0);
+  let bestStreak = ctx.storage.get('battleship:bestStreak', 0);
+  let level = ctx.mode !== 'duo' ? ctx.storage.get('level:battleship', 1) : 1;
   let duoWins = [0, 0];
+  let pickedUp = null; // 从己方舰队拿起的船：{ cells, len }，再次点击放回
   let controls = null;
   let toggle = null;
 
@@ -170,9 +175,13 @@ export function createBattleshipView(ctx) {
 
   function renderPreview() {
     if (phase !== 'place') return;
-    const preview = placed < logic.FLEET.length
-      ? logic.fleetCells(cursor[0], cursor[1], logic.FLEET[placed], vertical)
-      : [];
+    let preview = [];
+    if (pickedUp) {
+      const anchor = pickedUp.cells[0];
+      preview = pickedUp.cells.map((p) => ({ r: cursor[0] + p.r - anchor.r, c: cursor[1] + p.c - anchor.c }));
+    } else if (placed < logic.FLEET.length) {
+      preview = logic.fleetCells(cursor[0], cursor[1], logic.FLEET[placed], vertical);
+    }
     const valid = preview.length > 0 && logic.canPlace(fleetSoFar, preview);
     for (let r = 0; r < logic.SIZE; r += 1) {
       for (let c = 0; c < logic.SIZE; c += 1) {
@@ -190,6 +199,7 @@ export function createBattleshipView(ctx) {
         cell.classList.remove('is-ship', 'is-hit', 'is-miss', 'is-sunk', 'is-cursor', 'is-preview', 'is-preview-bad');
         cell.classList.toggle('is-cursor', r === cursor[0] && c === cursor[1]);
         cell.classList.toggle('is-occupied', fleetSoFar.some((ship) => ship.cells.some((p) => p.r === r && p.c === c)));
+        cell.classList.toggle('is-picked', pickedUp != null && pickedUp.cells.some((p) => p.r === r && p.c === c));
       }
     }
     renderPreview();
@@ -270,19 +280,22 @@ export function createBattleshipView(ctx) {
         ? `布置阶段 · 玩家 ${placingPlayer} · ${vertical ? '纵向' : '横向'}`
         : `布置阶段 · ${vertical ? '纵向' : '横向'} · R 旋转`);
     } else if (phase === 'over') {
-      ctx.hud.setExtra(solo ? `战绩 ${wins} 胜 ${losses} 负` : `总比分 ${duoWins[0]} : ${duoWins[1]}`);
+      ctx.hud.setExtra(solo
+        ? `战绩 ${wins} 胜 ${losses} 负 · 连胜 ${streak} · 最佳 ${bestStreak}`
+        : `总比分 ${duoWins[0]} : ${duoWins[1]}`);
     } else if (paused) {
       ctx.hud.setExtra('已暂停');
     } else if (solo) {
-      ctx.hud.setExtra(turn === 0 ? '你的回合 · 点击开火' : '电脑思考中…');
+      ctx.hud.setExtra(turn === 0
+        ? `第 ${level} 关 · 你的回合 · 点击开火`
+        : `第 ${level} 关 · 电脑思考中…`);
     } else {
       ctx.hud.setExtra(`玩家 ${turn + 1} 回合 · 「己方舰队」可切换视角`);
     }
   }
 
   function showHandoff(title, desc, fn, label = '继续') {
-    setActionLabel(label);
-    ctx.hud.overlay(title, desc);
+    ctx.hud.overlay(title, desc, { actionLabel: label });
     handoff = fn;
   }
 
@@ -294,8 +307,7 @@ export function createBattleshipView(ctx) {
     return true;
   }
 
-  function randomPlace() {
-    if (phase !== 'place' || paused) return;
+  function applyRandomFleet() {
     const game = logic.createGame();
     fleetSoFar = game.ships.map((ship) => ({
       cells: ship.cells.map((cell) => ({ r: cell.r, c: cell.c })),
@@ -303,6 +315,7 @@ export function createBattleshipView(ctx) {
       len: ship.len,
     }));
     placed = fleetSoFar.length;
+    pickedUp = null;
     if (placed > 0) {
       const next = fleetSoFar[placed - 1].cells[0];
       cursor = [next.r, next.c];
@@ -311,8 +324,60 @@ export function createBattleshipView(ctx) {
     updateHud();
   }
 
+  function randomPlace() {
+    if (phase !== 'place' || paused) return;
+    if (placed > 0) {
+      showHandoff('随机布置会覆盖当前舰队', '当前已布置的舰船将被替换，确定继续吗？', () => {
+        applyRandomFleet();
+      }, '确定覆盖');
+      return;
+    }
+    applyRandomFleet();
+  }
+
+  function pickUpShipAt(r, c) {
+    const idx = fleetSoFar.findIndex((ship) => ship.cells.some((p) => p.r === r && p.c === c));
+    if (idx < 0) return false;
+    const ship = fleetSoFar[idx];
+    pickedUp = { cells: ship.cells, len: ship.len, index: idx };
+    fleetSoFar.splice(idx, 1);
+    placed = fleetSoFar.length;
+    cursor = [ship.cells[0].r, ship.cells[0].c];
+    vertical = ship.cells[0].r !== ship.cells[ship.cells.length - 1].r;
+    ctx.toast(`已拿起 ${ship.len} 格舰船，点击新位置放下`);
+    renderPlace();
+    updateHud();
+    return true;
+  }
+
   function placeAtCursor() {
-    if (phase !== 'place' || paused || placed >= logic.FLEET.length) return;
+    if (phase !== 'place' || paused) return;
+    if (pickedUp) {
+      const anchor = pickedUp.cells[0];
+      const candidate = pickedUp.cells.map((p) => ({
+        r: cursor[0] + p.r - anchor.r,
+        c: cursor[1] + p.c - anchor.c,
+      }));
+      if (!logic.canPlace(fleetSoFar, candidate)) {
+        ctx.toast('这里放不下，换个位置');
+        return;
+      }
+      fleetSoFar.splice(Math.min(pickedUp.index, fleetSoFar.length), 0, {
+        cells: candidate, hits: 0, len: pickedUp.len,
+      });
+      pickedUp = null;
+      placed = fleetSoFar.length;
+      renderPlace();
+      updateHud();
+      return;
+    }
+    if (placed >= logic.FLEET.length) {
+      // 舰队已完成：点击已放置的船可以拿起并重新摆放。
+      if (!pickUpShipAt(cursor[0], cursor[1])) ctx.toast('这里没有舰船，点击己方舰船可拿起');
+      return;
+    }
+    // 尚未放满时，点击已有舰船也可直接拿起调整。
+    if (pickUpShipAt(cursor[0], cursor[1])) return;
     const candidate = logic.fleetCells(cursor[0], cursor[1], logic.FLEET[placed], vertical);
     if (!logic.canPlace(fleetSoFar, candidate)) {
       ctx.toast('这里放不下，换个位置或旋转方向');
@@ -379,16 +444,37 @@ export function createBattleshipView(ctx) {
 
   function revealResult() {
     phase = 'over';
-    setActionLabel('再来一局');
     ctx.board.classList.add('is-over');
     let title;
     let desc;
     if (solo) {
-      if (turn === 0) wins += 1;
-      else losses += 1;
+      if (turn === 0) {
+        wins += 1;
+        streak += 1;
+        level += 1;
+      } else {
+        losses += 1;
+        streak = 0;
+        level = 1;
+      }
+      ctx.storage.set('battleship:wins', wins);
+      ctx.storage.set('battleship:losses', losses);
+      ctx.storage.set('battleship:streak', streak);
+      ctx.storage.set('battleship:bestStreak', Math.max(bestStreak, streak));
+      ctx.storage.set('level:battleship', level);
+      const custom = turn === 0
+        ? { actionLabel: '下一关', onAction: () => reset() }
+        : { actionLabel: '再来一局', onAction: () => reset() };
       title = turn === 0 ? '你赢了！' : '电脑获胜';
-      desc = `击沉 ${views[0].sunk} 艘 · 战绩 ${wins} 胜 ${losses} 负`;
+      desc = turn === 0
+        ? `击沉 ${views[0].sunk} 艘 · 第 ${level} 关 · 连胜 ${streak} · 战绩 ${wins} 胜 ${losses} 负`
+        : `击沉 ${views[0].sunk} 艘 · 连胜中断 · 战绩 ${wins} 胜 ${losses} 负`;
       ctx.hud.saveBest(views[0].sunk);
+      setActionLabel(custom.actionLabel);
+      ctx.hud.overlay(title, desc, custom);
+      ctx.announce(title);
+      updateHud();
+      return;
     } else {
       const winner = turn;
       duoWins[winner] += 1;
@@ -465,7 +551,8 @@ export function createBattleshipView(ctx) {
       ...ship,
       hits: ship.cells.filter((cell) => hasKey(views[1].hits, cell.r, cell.c)).length,
     }));
-    const target = logic.chooseTarget({ ships, hits: views[1].hits, shots: views[1].shots });
+    const difficulty = solo ? difficultyForLevel(level) : 'normal';
+    const target = logic.chooseTarget({ ships, hits: views[1].hits, shots: views[1].shots }, Math.random, difficulty);
     if (target) resolveFire(1, 0, target.r, target.c);
   }
 
@@ -474,12 +561,19 @@ export function createBattleshipView(ctx) {
     if (paused) return;
     const tag = event.target && event.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (phase === 'place' && event.code === 'KeyR') {
-      event.preventDefault();
-      event.stopPropagation();
-      vertical = !vertical;
-      renderPreview();
-      updateHud();
+    if (event.code === 'KeyR') {
+      if (phase === 'place') {
+        event.preventDefault();
+        event.stopPropagation();
+        vertical = !vertical;
+        renderPreview();
+        updateHud();
+      } else if (phase === 'fire') {
+        // 对战中 R 不再触发 core 的「重新开始」，只做提示。
+        event.preventDefault();
+        event.stopPropagation();
+        ctx.toast('对战进行中不能重新开始');
+      }
       return;
     }
     if (phase === 'over' && handoff && event.code === 'Enter') {
@@ -506,6 +600,7 @@ export function createBattleshipView(ctx) {
     vertical = false;
     fleetSoFar = [];
     placed = 0;
+    pickedUp = null;
     boards[0] = null;
     boards[1] = null;
     views[0] = null;

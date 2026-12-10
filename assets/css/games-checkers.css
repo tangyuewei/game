@@ -89,6 +89,7 @@
 .checkers-cell--cursor1 { outline: 2px solid #fbbf24; outline-offset: -2px; z-index: 4; }
 .checkers-cell--cursor2 { outline: 2px dashed #a78bfa; outline-offset: -2px; z-index: 4; }
 .checkers-cell--cursor1.checkers-cell--hint1::after { inset: 16%; }
+.checkers-cell--cursor1.checkers-cell--cursor2 { outline-color: #f87171; }
 
 @media (prefers-reduced-motion: reduce) {
   .checkers-cell--hint1::after,

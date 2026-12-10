@@ -129,6 +129,26 @@
 }
 .tank-bullet--p1 { --bullet-color: var(--cyan); }
 .tank-bullet--p2 { --bullet-color: var(--amber); }
+.tank-aim {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: calc(100% / 20);
+  height: calc(100% / 14);
+  transform: rotate(var(--aim, 0rad));
+  pointer-events: none;
+  z-index: 1;
+}
+.tank-aim::after {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 62%; height: 3px;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cyan) 75%, transparent));
+  opacity: .55;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .tank-unit, .tank-unit::before, .tank-turret { transition: none; }

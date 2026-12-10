@@ -1,6 +1,8 @@
 export const COLS = 10;
 export const ROWS = 20;
 export const LINE_SCORE = [0, 100, 300, 500, 800];
+export const LOCK_DELAY = 500;
+export const HARD_DROP_PER_CELL = 2;
 
 export const SHAPES = {
   I: [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]],
@@ -53,6 +55,23 @@ export function collides(board, piece, dx = 0, dy = 0, matrix = piece.matrix) {
     }
   }
   return false;
+}
+
+// Simple wall kick: try small horizontal/vertical offsets in a fixed order.
+export function tryRotate(board, piece, matrix) {
+  const offsets = [[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1], [-1, -1], [1, -1]];
+  for (const [dx, dy] of offsets) {
+    if (!collides(board, piece, dx, dy, matrix)) {
+      return { ...piece, matrix, x: piece.x + dx, y: piece.y + dy };
+    }
+  }
+  return null;
+}
+
+export function dropDistance(board, piece) {
+  let drop = 0;
+  while (!collides(board, piece, 0, drop + 1)) drop += 1;
+  return drop;
 }
 
 export function merge(board, piece) {

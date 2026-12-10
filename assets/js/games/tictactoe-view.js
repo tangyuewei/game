@@ -1,7 +1,11 @@
 import * as logic from '../logic/tictactoe.js';
+import { levelFactor } from '../logic/progression.js';
 
 const MARKS = { X: '✕', O: '○' };
 const AI_DELAY = 260;
+const WINS_KEY = 'wins:tictactoe';
+const STREAK_KEY = 'streak:tictactoe';
+const LEVEL_KEY = 'level:tictactoe';
 
 export function createTicTacToeView(ctx) {
   let game = logic.createGame();
@@ -14,6 +18,26 @@ export function createTicTacToeView(ctx) {
   let paused = false;
   let thinking = false;
   let aiTimer = null;
+  let soloLevel = 1;
+
+  function readNum(key, fallback = 0) {
+    const value = ctx.storage.get(key, fallback);
+    return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  }
+
+  // 连胜/关卡越高，AI 难度越强：普通 → 中等 → 不可战胜。
+  function difficulty() {
+    if (ctx.mode === 'duo') return 'normal';
+    const f = levelFactor(soloLevel);
+    if (f >= 0.5) return 'hard';
+    if (f >= 0.2) return 'medium';
+    return 'normal';
+  }
+
+  function difficultyLabel() {
+    const d = difficulty();
+    return d === 'hard' ? '困难' : d === 'medium' ? '中等' : '普通';
+  }
 
   function clearAiTimer() {
     if (aiTimer !== null) {
@@ -77,7 +101,7 @@ export function createTicTacToeView(ctx) {
     if (over) {
       ctx.hud.setExtra('');
     } else if (ctx.mode === 'solo') {
-      ctx.hud.setExtra(game.current === 'X' ? '你的回合 · X' : 'AI 思考中 · O');
+      ctx.hud.setExtra(`第 ${soloLevel} 关 · ${difficultyLabel()} · ${game.current === 'X' ? '你的回合' : 'AI 思考中'}`);
     } else {
       ctx.hud.setExtra(game.current === 'X' ? '玩家 1 回合 · X' : '玩家 2 回合 · O');
     }
@@ -94,10 +118,27 @@ export function createTicTacToeView(ctx) {
       const color = result.winner === 'X' ? '#38bdf8' : '#a78bfa';
       ctx.fx.burst(center.x, center.y, color, 16);
       ctx.fx.float(center.x, center.y, result.winner === 'X' ? 'X 获胜' : 'O 获胜', color);
-      if (ctx.mode === 'solo') {
+      if (ctx.mode === 'solo' && result.winner === 'X') {
+        wins[0] = readNum(WINS_KEY) + 1;
+        const streak = readNum(STREAK_KEY) + 1;
+        const nextLevel = Math.max(soloLevel + 1, readNum(LEVEL_KEY, 1) + 1);
+        ctx.storage.set(WINS_KEY, wins[0]);
+        ctx.storage.set(STREAK_KEY, streak);
+        ctx.storage.set(LEVEL_KEY, nextLevel);
         ctx.hud.saveBest(wins[0]);
-        ctx.hud.overlay(result.winner === 'X' ? '你赢了！' : 'AI 获胜', `战绩 ${wins[0]} : ${wins[1]}`);
-        ctx.announce(result.winner === 'X' ? '你赢了' : 'AI 获胜');
+        ctx.hud.overlay('你赢了！', `累计 ${wins[0]} 胜 · 连胜 ${streak} · 难度升至${difficultyLabel()}`, {
+          actionLabel: '下一关',
+          onAction: () => {
+            soloLevel = nextLevel;
+            resetLevel();
+          },
+        });
+        ctx.announce('你赢了');
+      } else if (ctx.mode === 'solo') {
+        ctx.storage.set(STREAK_KEY, 0);
+        ctx.hud.saveBest(wins[0]);
+        ctx.hud.overlay('AI 获胜', `战绩 ${wins[0]} : ${wins[1]}`, { actionLabel: '再来一局', onAction: resetLevel });
+        ctx.announce('AI 获胜');
       } else {
         const title = result.winner === 'X' ? '玩家 1 获胜' : '玩家 2 获胜';
         ctx.hud.overlay(title, `比分 ${wins[0]} : ${wins[1]}`);
@@ -134,23 +175,31 @@ export function createTicTacToeView(ctx) {
       aiTimer = null;
       thinking = false;
       if (paused || over || game.over || game.current !== 'O') return;
-      const index = logic.chooseMove(game.board, 'O');
+      const index = logic.chooseMove(game.board, 'O', Math.random, difficulty());
       if (index === null || index === undefined) return;
       applyMove(index);
     }, AI_DELAY);
   }
 
-  function reset() {
+  function resetLevel() {
     clearAiTimer();
     game = logic.createGame();
     cursors = [4, 0];
-    wins = [0, 0];
     over = false;
     paused = false;
     build();
     render();
     ctx.hud.hideOverlay();
     updateHud();
+  }
+
+  function reset() {
+    wins = [0, 0];
+    if (ctx.mode === 'solo') {
+      soloLevel = Math.max(1, readNum(LEVEL_KEY, 1));
+      wins[0] = readNum(WINS_KEY);
+    }
+    resetLevel();
   }
 
   function moveCursor(player, dir) {
@@ -189,9 +238,15 @@ export function createTicTacToeView(ctx) {
       if (type === 'pointer') {
         if (payload.phase !== 'down' || thinking) return;
         if (ctx.mode === 'solo' && game.current !== 'X') return;
-        const c = Math.max(0, Math.min(2, Math.floor((payload.x / 100) * 3)));
-        const r = Math.max(0, Math.min(2, Math.floor((payload.y / 100) * 3)));
-        const index = r * 3 + c;
+        // 优先用 event.target 命中的格子（忽略 gap/padding），回退到百分比换算。
+        const target = payload.event && payload.event.target;
+        const cell = target && target.closest ? target.closest('.ttt-cell') : null;
+        let index = cell ? Number(cell.dataset.index) : -1;
+        if (!Number.isInteger(index) || index < 0 || index > 8) {
+          const c = Math.max(0, Math.min(2, Math.floor((payload.x / 100) * 3)));
+          const r = Math.max(0, Math.min(2, Math.floor((payload.y / 100) * 3)));
+          index = r * 3 + c;
+        }
         cursors[0] = index;
         applyMove(index);
         return;

@@ -14,8 +14,18 @@ export function shuffle(list, rng = Math.random) {
   return result;
 }
 
-export function createDeck(rng = Math.random) {
-  const faces = shuffle(FACES.concat(FACES), rng);
+// 关卡尺寸：level1 = 3x4（6 对），level2 = 4x4（8 对），level3+ = 5x4（10 对）。
+// 保留旧签名 createDeck(rng)，第二参数 pairs 可指定对数（默认 8）。
+export function deckSizeForLevel(level = 1) {
+  const n = Math.max(1, Math.floor(Number(level) || 1));
+  return n === 1 ? { cols: 3, rows: 4, pairs: 6 }
+    : n === 2 ? { cols: 4, rows: 4, pairs: 8 }
+      : { cols: 5, rows: 4, pairs: 10 };
+}
+
+export function createDeck(rng = Math.random, pairs = 8) {
+  const count = Math.max(1, Math.min(FACES.length, Math.floor(Number(pairs) || 8)));
+  const faces = shuffle(FACES.slice(0, count).concat(FACES.slice(0, count)), rng);
   return faces.map((face, index) => {
     const palette = PALETTE[FACES.indexOf(face) % PALETTE.length];
     return { id: index, face, flipped: false, matched: false, c1: palette[0], c2: palette[1] };

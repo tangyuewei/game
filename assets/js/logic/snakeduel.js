@@ -68,16 +68,45 @@ function fillFood(game, rng) {
   return true;
 }
 
-// 简单安全 AI：避开墙与蛇身，在安全时优先靠近最近食物。
-export function aiDir(game, player, rng = Math.random) {
+// 各难度对应的「安全意识」：越高越重视死胡同与对头风险。
+const AI_SKILL = { easy: 0.2, normal: 0.6, hard: 0.85, expert: 1 };
+
+// 从给定头部出发做洪水填充，估算走这一步后还能到达多少空格。
+function reachableCells(game, index, snake, next, occupied) {
+  const blocked = new Set(occupied);
+  blocked.add(keyOf(next));
+  const seen = new Set([keyOf(next)]);
+  const queue = [next];
+  let count = 0;
+  while (queue.length) {
+    const cell = queue.shift();
+    for (const dir of ALL_DIRS) {
+      const p = { x: cell.x + dir.x, y: cell.y + dir.y };
+      const key = keyOf(p);
+      if (!inBounds(p) || blocked.has(key) || seen.has(key)) continue;
+      // 对方可能移动到其头周围一格，计入风险但不当作绝对墙体
+      seen.add(key);
+      count += 1;
+      queue.push(p);
+    }
+  }
+  return count;
+}
+
+// 安全 AI：避开墙/蛇身，洪水填充防死胡同，躲避对手头部，并按难度分级。
+export function aiDir(game, player, rng = Math.random, difficulty = 'normal') {
   const index = Math.max(0, Math.min(1, player | 0));
   const snake = game.snakes[index];
   if (!snake || !snake.alive) return snake ? snake.dir : DIRS.up;
+  const skill = AI_SKILL[difficulty] != null ? AI_SKILL[difficulty] : AI_SKILL.normal;
+  const random = typeof rng === 'function' ? rng : Math.random;
 
   const head = snake.body[0];
   const occupied = new Set();
+  const heads = [];
   game.snakes.forEach((other, oi) => {
     if (!other) return;
+    if (oi !== index) heads.push(other.body[0]);
     other.body.forEach((seg, si) => {
       // 自己不动尾格（不生长时尾巴会腾空），可安全进入
       if (oi === index && si === other.body.length - 1 && snake.grow === 0) return;
@@ -98,10 +127,18 @@ export function aiDir(game, player, rng = Math.random) {
     if (opposite(dir, snake.dir)) continue;
     const next = { x: head.x + dir.x, y: head.y + dir.y };
     if (!inBounds(next) || occupied.has(keyOf(next))) continue;
-    let score = rng() * 0.01; // 轻微随机，避免完全呆板
+    let score = random() * (0.01 + (1 - skill) * 0.4); // 低难度更随机
     if (target) {
       const dist = Math.abs(target.x - next.x) + Math.abs(target.y - next.y);
-      score += 100 - dist;
+      score += (100 - dist) * (0.5 + skill * 0.5);
+    }
+    // 死胡同保护：可达空间小于自身长度时重罚
+    const room = reachableCells(game, index, snake, next, occupied);
+    if (room < snake.body.length) score -= 400 * skill;
+    else score += Math.min(room, 80) * 0.2 * skill;
+    // 对手头部可能进入的格子，避免主动送头
+    if (heads.some((h) => h && Math.abs(h.x - next.x) + Math.abs(h.y - next.y) <= 1)) {
+      score -= 60 * skill;
     }
     if (score > bestScore) { bestScore = score; best = dir; }
   }

@@ -16,8 +16,16 @@ const MAX_SPEED = 0.24;
 const MAX_BOUNCE_ANGLE = 0.92; // 弧度，约 53°
 const MAX_DT = 50;
 const SUBSTEP = 8; // 子步长，避免高速穿板
+const PADDLE_MAX_SPEED = 0.22; // 挡板每毫秒最大位移（约 0.22 单位/ms）
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+// 难度档位 → 水平值 0..1。低档误差大、反应慢；高档接近完美预判。
+const TIER_LEVEL = { easy: 0.2, normal: 0.55, hard: 0.85, expert: 0.97 };
+function levelOf(difficulty) {
+  if (typeof difficulty === 'number') return clamp(difficulty, 0, 1);
+  return TIER_LEVEL[difficulty] ?? TIER_LEVEL.normal;
+}
 
 // 把超出上下边界的 y 按墙面反弹折回场内（供 AI 预测使用）。
 function reflectY(y) {
@@ -37,6 +45,8 @@ function serve(game, toward, rng) {
   game.ball.vx = BASE_SPEED * toward;
   game.ball.vy = (rng() - 0.5) * 0.05;
   game.rally = 0;
+  game.serving = true;
+  game.serveTimer = 0;
 }
 
 export function createGame(rng = Math.random) {
@@ -46,6 +56,9 @@ export function createGame(rng = Math.random) {
     p2: { y: (H - PADDLE_H) / 2, score: 0 },
     running: true,
     rally: 0,
+    serving: true,
+    serveTimer: 0,
+    ai: { y: (H - PADDLE_H) / 2, target: (H - PADDLE_H) / 2, reactAt: 0, elapsed: 0, telegraph: 0 },
   };
   serve(game, rng() < 0.5 ? -1 : 1, rng);
   return game;
@@ -60,14 +73,24 @@ function bounce(ball, dir, offset) {
 }
 
 // 原地推进游戏状态，返回本帧事件。targets 为两块挡板的目标上边缘 y。
+// 单人时传入 ai: { difficulty, reactionMs } 启用带反应延迟的 AI（限速度移动）。
 export function step(game, dtMs, targets = {}, rng = Math.random) {
-  const events = { scored: 0, hit: false, wall: false };
+  const events = { scored: 0, hit: false, wall: false, serve: false };
   if (!game.running) return events;
 
   game.p1.y = clamp(targets.p1 === undefined ? game.p1.y : targets.p1, 0, H - PADDLE_H);
-  game.p2.y = clamp(targets.p2 === undefined ? game.p2.y : targets.p2, 0, H - PADDLE_H);
 
   let remaining = clamp(Number(dtMs) || 0, 0, MAX_DT);
+  if (game.serving) {
+    game.serveTimer += remaining;
+    if (targets.ai) updateAi(game, remaining, targets.ai);
+    else game.p2.y = clamp(targets.p2 === undefined ? game.p2.y : targets.p2, 0, H - PADDLE_H);
+    return events;
+  }
+
+  if (targets.ai) updateAi(game, remaining, targets.ai);
+  else game.p2.y = clamp(targets.p2 === undefined ? game.p2.y : targets.p2, 0, H - PADDLE_H);
+
   while (remaining > 0 && game.running) {
     const slice = Math.min(remaining, SUBSTEP);
     remaining -= slice;
@@ -108,21 +131,46 @@ export function step(game, dtMs, targets = {}, rng = Math.random) {
       game.p2.score += 1;
       events.scored = 2;
       serve(game, -1, rng);
+      events.serve = true;
     } else if (ball.x > W + BALL_R) {
       game.p1.score += 1;
       events.scored = 1;
       serve(game, 1, rng);
+      events.serve = true;
     }
   }
   return events;
 }
 
+// 完成发球倒计时（由视图在倒计时结束时调用）。
+export function beginServe(game) {
+  game.serving = false;
+  game.serveTimer = 0;
+}
+
+// AI 挡板更新：带反应延迟（按回合重新瞄准）、预判高低与限速移动。
+function updateAi(game, slice, aiOptions) {
+  const level = levelOf(aiOptions.difficulty ?? 'normal');
+  const reaction = Math.max(0, Number(aiOptions.reactionMs) || 0);
+  const ai = game.ai;
+  ai.elapsed += slice;
+  if (ai.reactAt === 0 || ai.elapsed >= ai.reactAt) {
+    ai.target = aiTarget(game, aiOptions.difficulty ?? 'normal');
+    // 反应延迟 = 低难度更长；球每次被击回后重新“看到”球。
+    ai.reactAt = reaction * (1.0 - level * 0.6);
+    ai.elapsed = 0;
+    ai.telegraph = game.ball.vx > 0 ? ai.target : ai.y;
+  }
+  const maxStep = PADDLE_MAX_SPEED * (0.25 + 0.75 * level) * slice;
+  const delta = clamp(ai.target - ai.y, -maxStep, maxStep);
+  ai.y = clamp(ai.y + delta, 0, H - PADDLE_H);
+  game.p2.y = ai.y;
+}
+
 // 单人模式电脑的目标位置：纯函数，仅由当前局面推导（含误差与预判延迟）。
-// difficulty 可为 'easy' | 'normal' | 'hard' 或 0..1 的数值。
+// difficulty 可为 'easy' | 'normal' | 'hard' | 'expert' 或 0..1 的数值。
 export function aiTarget(game, difficulty = 'normal') {
-  const level = typeof difficulty === 'number'
-    ? clamp(difficulty, 0, 1)
-    : ({ easy: 0.25, normal: 0.55, hard: 0.85 }[difficulty] ?? 0.55);
+  const level = levelOf(difficulty);
   const { ball } = game;
   let aim;
 
@@ -130,12 +178,12 @@ export function aiTarget(game, difficulty = 'normal') {
     const eta = Math.max(0, (PADDLE_X2 - BALL_R - ball.x) / ball.vx);
     const projected = reflectY(ball.y + ball.vy * eta);
     // 低难度只跟踪球当前位置，高难度更多采用落点预判（即“反应更快”）。
-    aim = ball.y + (projected - ball.y) * (0.25 + 0.75 * level);
+    aim = ball.y + (projected - ball.y) * (0.12 + 0.88 * level);
   } else {
     aim = H / 2 + (ball.y - H / 2) * 0.18 * level;
   }
 
-  // 由局面决定的确定性误差，难度越高越小；无需状态或随机数。
-  const error = Math.sin(game.rally * 1.9 + ball.y * 0.43 + ball.x * 0.17) * (1 - level) * 9;
+  // 由局面决定的确定性误差，难度越高越小；低难度误差显著增大以便新手取胜。
+  const error = Math.sin(game.rally * 1.9 + ball.y * 0.43 + ball.x * 0.17) * (1 - level) * 16;
   return clamp(aim + error - PADDLE_H / 2, 0, H - PADDLE_H);
 }

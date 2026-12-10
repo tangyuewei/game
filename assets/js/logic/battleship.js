@@ -173,9 +173,15 @@ export function randomTarget(rng, available) {
   return list[index];
 }
 
-// AI：先追击未击沉舰船的相邻格（优先沿命中连线延伸），否则按棋盘奇偶格随机搜索。
-export function chooseTarget(game, rng = Math.random) {
+// 难度：追击概率 / 是否使用奇偶搜索。低难度更倾向于乱打。
+const AI_SKILL = { easy: 0.25, normal: 0.65, hard: 0.9, expert: 1 };
+
+// AI：先追击未击沉舰船的相邻格（优先沿同一艘船的命中连线延伸），否则按棋盘奇偶格随机搜索。
+// difficulty 可选，保持旧调用（两个参数）兼容。
+export function chooseTarget(game, rng = Math.random, difficulty = 'normal') {
   if (!game) return null;
+  const random = typeof rng === 'function' ? rng : Math.random;
+  const skill = AI_SKILL[difficulty] ?? AI_SKILL.normal;
   const shots = createShotSet(game.shots || []);
   const isShot = (r, c) => shots.has(keyOf(r, c));
   const inBounds = (r, c) => r >= 0 && r < SIZE && c >= 0 && c < SIZE;
@@ -185,19 +191,24 @@ export function chooseTarget(game, rng = Math.random) {
   for (const key of game.hits || []) {
     const cell = parseKey(key);
     if (!cell) continue;
-    const ship = ships.find((item) => item.cells.some((c) => c.r === cell.r && c.c === cell.c));
-    if (ship && ship.hits < ship.len) active.push(cell);
+    const shipIndex = ships.findIndex((item) => item.cells.some((c) => c.r === cell.r && c.c === cell.c));
+    if (shipIndex >= 0) {
+      const ship = ships[shipIndex];
+      if (ship.hits < ship.len) active.push({ ...cell, shipIndex });
+    }
   }
 
   let candidates = [];
-  if (active.length) {
+  if (active.length && random() < skill) {
+    // 只有同一艘船上的命中才构成可延伸的连线，避免跨船连线误导追击。
     const lines = [];
     for (let i = 0; i < active.length; i += 1) {
       for (let j = i + 1; j < active.length; j += 1) {
         const a = active[i];
         const b = active[j];
-        if (a.r === b.r) lines.push([0, Math.sign(b.c - a.c)]);
-        else if (a.c === b.c) lines.push([Math.sign(b.r - a.r), 0]);
+        if (a.shipIndex !== b.shipIndex) continue;
+        if (a.r === b.r) lines.push({ dr: 0, dc: Math.sign(b.c - a.c), shipIndex: a.shipIndex });
+        else if (a.c === b.c) lines.push({ dr: Math.sign(b.r - a.r), dc: 0, shipIndex: a.shipIndex });
       }
     }
     const seen = new Set();
@@ -207,8 +218,12 @@ export function chooseTarget(game, rng = Math.random) {
       seen.add(key);
       candidates.push({ r, c });
     };
-    for (const [dr, dc] of lines) {
-      for (const cell of active) push(cell.r + dr, cell.c + dc);
+    // 每条连线只沿命中它的那艘船的格子延伸，不跨船。
+    for (const line of lines) {
+      for (const cell of active) {
+        if (cell.shipIndex !== line.shipIndex) continue;
+        push(cell.r + line.dr, cell.c + line.dc);
+      }
     }
     if (candidates.length === 0) {
       for (const cell of active) {
@@ -218,18 +233,12 @@ export function chooseTarget(game, rng = Math.random) {
   }
 
   if (candidates.length === 0) {
+    const useParity = random() < skill;
     for (let r = 0; r < SIZE; r += 1) {
       for (let c = 0; c < SIZE; c += 1) {
-        if ((r + c) % 2 === 0 && !isShot(r, c)) candidates.push({ r, c });
+        if (!isShot(r, c) && (!useParity || (r + c) % 2 === 0)) candidates.push({ r, c });
       }
     }
   }
-  if (candidates.length === 0) {
-    for (let r = 0; r < SIZE; r += 1) {
-      for (let c = 0; c < SIZE; c += 1) {
-        if (!isShot(r, c)) candidates.push({ r, c });
-      }
-    }
-  }
-  return randomTarget(rng, candidates);
+  return randomTarget(random, candidates);
 }

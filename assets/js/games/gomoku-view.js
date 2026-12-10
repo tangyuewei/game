@@ -1,4 +1,5 @@
 import * as logic from '../logic/gomoku.js';
+import { difficultyForLevel } from '../logic/progression.js';
 
 const CELL = 100 / logic.SIZE;
 const AI_DELAY = 260;
@@ -12,6 +13,7 @@ export function createGomokuView(ctx) {
   let wins = 0;
   let losses = 0;
   let winsDuo = [0, 0];
+  let level = 1;
   let over = false;
   let paused = false;
   let pendingAi = false;
@@ -37,7 +39,7 @@ export function createGomokuView(ctx) {
       aiTimer = 0;
       pendingAi = false;
       if (paused || over || game.over || game.current !== 2) return;
-      const move = logic.chooseMove(game.board, 2);
+      const move = logic.chooseMove(game.board, 2, Math.random, difficultyForLevel(level));
       if (move) commit(move.r, move.c, true);
     }, AI_DELAY);
   }
@@ -110,7 +112,7 @@ export function createGomokuView(ctx) {
       ctx.hud.setExtra(game.over ? '对局结束' : `轮到玩家 ${game.current}（${game.current === 1 ? '黑' : '白'}）`);
     } else {
       ctx.hud.setScore(wins);
-      ctx.hud.setExtra(game.over ? '对局结束' : game.current === 1 ? '轮到你（黑）' : 'AI 思考中…');
+      ctx.hud.setExtra(game.over ? '对局结束' : `第 ${level} 关 · ${game.current === 1 ? '轮到你（黑）' : 'AI 思考中…'}`);
     }
     syncCursors();
   }
@@ -121,6 +123,7 @@ export function createGomokuView(ctx) {
     pendingAi = false;
     let title;
     let desc;
+    let won = false;
     if (ctx.mode === 'duo') {
       if (winner) {
         winsDuo[winner - 1] += 1;
@@ -131,6 +134,7 @@ export function createGomokuView(ctx) {
       desc = `比分 ${winsDuo[0]} : ${winsDuo[1]}`;
     } else if (winner === 1) {
       wins += 1;
+      won = true;
       ctx.hud.saveBest(wins);
       title = '你赢了！';
       desc = `胜 ${wins} · 负 ${losses}`;
@@ -142,7 +146,18 @@ export function createGomokuView(ctx) {
       title = '平局';
       desc = '棋盘已满';
     }
-    ctx.hud.overlay(title, desc);
+    if (ctx.mode === 'solo' && won) {
+      const nextLevel = level + 1;
+      ctx.hud.overlay(title, `第 ${level} 关通过！${desc}`, {
+        actionLabel: `进入第 ${nextLevel} 关 →`,
+        onAction: () => { level = nextLevel; reset(false); },
+      });
+    } else {
+      ctx.hud.overlay(title, desc, ctx.mode === 'solo' ? {
+        actionLabel: `重试第 ${level} 关`,
+        onAction: () => reset(false),
+      } : undefined);
+    }
     ctx.announce(title);
     updateHud();
   }
@@ -178,17 +193,31 @@ export function createGomokuView(ctx) {
     if (ctx.mode === 'solo' && !isAi && game.current === 2) scheduleAi();
   }
 
-  function humanMove(r, c) {
+  function humanMove(r, c, player) {
+    // 严格回合校验：双人模式下 pointer.player 必须匹配当前回合。
     if (ctx.mode === 'solo' && (game.current !== 1 || pendingAi)) return;
+    if (ctx.mode === 'duo' && player !== game.current) {
+      ctx.announce(`轮到玩家 ${game.current}，请等待`);
+      return;
+    }
+    if (game.board[r][c] !== null) {
+      const pos = cellPercent(r, c);
+      ctx.fx.float(pos.x, pos.y, '已有棋子', '#f87171');
+      ctx.announce('此处已有棋子');
+      return;
+    }
     commit(r, c);
   }
 
-  function reset() {
+  function reset(fullReset = true) {
     cancelAi();
     pendingAi = false;
     over = false;
     paused = false;
-    winsDuo = [0, 0];
+    if (fullReset) {
+      winsDuo = [0, 0];
+      level = 1;
+    }
     game = logic.createGame();
     lastStone = null;
     build();
@@ -200,6 +229,9 @@ export function createGomokuView(ctx) {
 
   return {
     start() {
+      level = 1;
+      wins = 0;
+      losses = 0;
       reset();
       ctx.setPad(false);
     },
@@ -236,7 +268,7 @@ export function createGomokuView(ctx) {
             setCursor(player, r, c);
           }
         }
-        if (payload.action) humanMove(cursor.r, cursor.c);
+        if (payload.action) humanMove(cursor.r, cursor.c, player);
         return;
       }
       if (type === 'pointer') {
@@ -246,7 +278,7 @@ export function createGomokuView(ctx) {
         const player = payload.player || 1;
         if (ctx.mode === 'solo') setCursor(1, r, c);
         else setCursor(player, r, c);
-        if (payload.phase === 'down') humanMove(r, c);
+        if (payload.phase === 'down') humanMove(r, c, player);
       }
     },
   };

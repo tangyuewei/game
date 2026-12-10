@@ -1,0 +1,2 @@
+.board--merge.is-p2 .merge-cell { background: rgba(251, 191, 36, .10); }
+.board--merge.is-p1 .merge-cell { background: rgba(56, 189, 248, .10); }
