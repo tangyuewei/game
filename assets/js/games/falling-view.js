@@ -13,8 +13,10 @@ function createSide() {
   };
 }
 
+const SIDE_COUNT = (mode) => (mode === 'duo' ? 2 : 1);
+
 export function createFallingView(ctx) {
-  let sides = [createSide(), createSide()];
+  let sides = Array.from({ length: SIDE_COUNT(ctx.mode) }, () => createSide());
   let containers = [];
   let loop = null;
   let dirty = true;
@@ -122,7 +124,7 @@ export function createFallingView(ctx) {
 
   function gravity(index) {
     const side = sides[index];
-    if (side.over) return;
+    if (!side || side.over || !side.piece) return;
     if (logic.collides(side.board, side.piece, 0, 1)) lockPiece(index);
     else side.piece.y += 1;
     dirty = true;
@@ -137,7 +139,7 @@ export function createFallingView(ctx) {
       title = sides[0].score === sides[1].score ? '平局' : sides[0].score > sides[1].score ? '玩家 1 获胜' : '玩家 2 获胜';
       desc = `比分 ${sides[0].score} : ${sides[1].score}`;
     }
-    ctx.hud.saveBest(Math.max(sides[0].score, sides[1].score));
+    ctx.hud.saveBest(Math.max(...sides.map((s) => s.score)));
     ctx.hud.overlay(title, desc);
     ctx.announce(title);
   }
@@ -159,7 +161,7 @@ export function createFallingView(ctx) {
   });
 
   function reset() {
-    sides = [createSide(), createSide()];
+    sides = Array.from({ length: SIDE_COUNT(ctx.mode) }, () => createSide());
     finished = false;
     dirty = true;
     nextPiece(sides[0]);
@@ -186,7 +188,7 @@ export function createFallingView(ctx) {
     handleInput(type, payload) {
       const index = ctx.mode === 'duo' ? Math.max(0, Math.min(1, (payload.player || 1) - 1)) : 0;
       const side = sides[index];
-      if (!side || side.over || finished) return;
+      if (!side || side.over || !side.piece || finished) return;
       if (payload.action) {
         while (!logic.collides(side.board, side.piece, 0, 1)) side.piece.y += 1;
         lockPiece(index);

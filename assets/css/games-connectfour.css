@@ -1,0 +1,93 @@
+/* 四子棋 / Connect Four —— 7 列 × 6 行棋盘 */
+.board--connectfour {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  width: min(90vw, 480px);
+  aspect-ratio: 7 / 6;
+  gap: clamp(3px, 1vw, 6px);
+  padding: clamp(8px, 2.4vw, 14px);
+  background: linear-gradient(160deg, #143a8c, #0c245c 60%, #081842);
+  --cf-col: 3;
+  touch-action: none;
+}
+
+.cf-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cf-cell__hole {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #0a1836, #040b1c 72%);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .85), 0 1px 0 rgba(255, 255, 255, .07);
+}
+
+.cf-cell__disc {
+  position: relative;
+  z-index: 1;
+  width: 84%;
+  height: 84%;
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(.75);
+  transition: opacity var(--t-fast) var(--ease-out), transform var(--t-base) var(--ease-pop);
+  background: #334155;
+  box-shadow: inset 0 -5px 9px rgba(0, 0, 0, .35), inset 0 5px 9px rgba(255, 255, 255, .18), 0 4px 8px rgba(0, 0, 0, .45);
+}
+
+.cf-cell.is-p1 .cf-cell__disc,
+.cf-cell.is-p2 .cf-cell__disc {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.cf-cell.is-p1 .cf-cell__disc {
+  background: radial-gradient(circle at 36% 30%, #fde68a, var(--amber) 62%, #b45309);
+  box-shadow: inset 0 -6px 10px rgba(120, 53, 15, .5), inset 0 6px 10px rgba(255, 255, 255, .35), 0 4px 12px rgba(251, 191, 36, .3);
+}
+
+.cf-cell.is-p2 .cf-cell__disc {
+  background: radial-gradient(circle at 36% 30%, #fca5a5, var(--red) 62%, #b91c1c);
+  box-shadow: inset 0 -6px 10px rgba(127, 29, 29, .5), inset 0 6px 10px rgba(255, 255, 255, .3), 0 4px 12px rgba(248, 113, 113, .3);
+}
+
+/* 列高亮（悬停 / 键盘光标） */
+.board--connectfour .cf-cell.is-col-active .cf-cell__hole {
+  background: radial-gradient(circle at 38% 32%, #173563, #0a1c3e 72%);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .8), 0 0 0 2px rgba(251, 191, 36, .18);
+}
+
+.board--connectfour .cf-cell.is-cursor .cf-cell__hole {
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .8), 0 0 0 2px var(--amber), 0 0 14px rgba(251, 191, 36, .45);
+}
+
+.cf-cell.is-winning .cf-cell__disc {
+  animation: cf-win 700ms var(--ease-out) infinite alternate;
+}
+
+@keyframes cf-win {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.45) saturate(1.25); }
+}
+
+/* 落子动画：从棋盘上方坠入 */
+.cf-cell.is-dropping .cf-cell__disc {
+  animation: cf-drop 380ms var(--ease-out) both;
+}
+
+@keyframes cf-drop {
+  0% { opacity: 1; transform: translateY(calc(var(--r) * -160%)) scale(1); }
+  75% { transform: translateY(6%) scale(1.04); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-cell.is-dropping .cf-cell__disc { animation: none; }
+  .cf-cell.is-winning .cf-cell__disc { animation: none; }
+}

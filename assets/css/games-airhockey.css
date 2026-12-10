@@ -1,0 +1,124 @@
+/* 空气曲棍球 / Air Hockey — 专用样式 */
+.board--airhockey {
+  --ah-blue: #60a5fa;
+  --ah-red: #f87171;
+  width: min(90vw, 620px);
+  aspect-ratio: 5 / 3;
+  margin: 0 auto;
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid rgba(96, 165, 250, .38);
+  overflow: hidden;
+  touch-action: none;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(96, 165, 250, .08), transparent 58%),
+    linear-gradient(90deg, rgba(37, 99, 235, .16) 0%, rgba(37, 99, 235, .03) 49%, transparent 50%, rgba(248, 113, 113, .03) 51%, rgba(248, 113, 113, .16) 100%),
+    linear-gradient(160deg, #0c152b, #0a1020 70%);
+  box-shadow: 0 0 0 1px rgba(96, 165, 250, .12), 0 0 46px rgba(96, 165, 250, .12), var(--shadow);
+}
+
+/* 球场边框与中线、中圈 */
+.board--airhockey::before {
+  content: "";
+  position: absolute;
+  inset: 3%;
+  border-radius: 12px;
+  border: 2px solid rgba(148, 163, 184, .3);
+  pointer-events: none;
+  box-shadow: inset 0 0 26px rgba(0, 0, 0, .35);
+}
+
+.ah-center {
+  position: absolute;
+  left: 50%;
+  top: 3%;
+  bottom: 3%;
+  width: 0;
+  border-left: 2px dashed rgba(148, 163, 184, .35);
+  pointer-events: none;
+}
+.ah-center::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22%;
+  aspect-ratio: 1;
+  border: 2px solid rgba(148, 163, 184, .32);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* 球门缺口：y 22..38 → top 36.7%, height 26.7% */
+.ah-goal {
+  position: absolute;
+  top: 36.67%;
+  height: 26.66%;
+  width: 3%;
+  border-radius: 6px;
+  pointer-events: none;
+  opacity: .85;
+}
+.ah-goal--1 {
+  left: 0;
+  background: linear-gradient(90deg, rgba(37, 99, 235, .85), rgba(37, 99, 235, 0));
+  box-shadow: -4px 0 18px rgba(96, 165, 250, .45);
+}
+.ah-goal--2 {
+  right: 0;
+  background: linear-gradient(270deg, rgba(239, 68, 68, .85), rgba(239, 68, 68, 0));
+  box-shadow: 4px 0 18px rgba(248, 113, 113, .45);
+}
+.ah-goal.is-flash {
+  animation: ah-goal-flash 520ms var(--ease-out);
+}
+@keyframes ah-goal-flash {
+  0%, 100% { opacity: .85; }
+  40% { opacity: 1; filter: brightness(2.2) saturate(1.4); }
+}
+
+/* 球槌：直径 8 单位 → 8% 宽（相对 100 宽），按比例换算高度 */
+.ah-mallet {
+  position: absolute;
+  width: 8%;
+  padding-bottom: 13.33%; /* 8% 宽 / 5:3 宽高比 ≈ 13.33% 高，保证圆形 */
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 4;
+}
+.ah-mallet--1 {
+  background: radial-gradient(circle at 35% 30%, #bfdbfe, #3b82f6 58%, #1d4ed8);
+  border: 2px solid #dbeafe;
+  box-shadow: 0 0 16px 3px rgba(96, 165, 250, .7), inset 0 0 8px rgba(255, 255, 255, .4);
+}
+.ah-mallet--2 {
+  background: radial-gradient(circle at 35% 30%, #fecaca, #ef4444 58%, #b91c1c);
+  border: 2px solid #fee2e2;
+  box-shadow: 0 0 16px 3px rgba(248, 113, 113, .7), inset 0 0 8px rgba(255, 255, 255, .4);
+}
+.ah-mallet::after {
+  content: "";
+  position: absolute;
+  inset: 26%;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .55);
+}
+
+/* 冰球：直径 5 单位 → 5% 宽 */
+.ah-puck {
+  position: absolute;
+  width: 5%;
+  padding-bottom: 8.33%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 30%, #ffffff, #cbd5e1 60%, #64748b);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 0 14px 4px rgba(148, 197, 253, .85), 0 0 26px rgba(96, 165, 250, .45);
+  pointer-events: none;
+  z-index: 5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ah-goal.is-flash { animation: none; }
+}

@@ -1,0 +1,76 @@
+/* ---------- 贪吃蛇对战 ---------- */
+.board--snakeduel {
+  --cell: calc(100% / 24);
+  width: min(90vw, 620px);
+  aspect-ratio: 24 / 16;
+  background:
+    repeating-linear-gradient(0deg, rgba(148, 163, 184, .06) 0 1px, transparent 1px calc(100% / 16)),
+    repeating-linear-gradient(90deg, rgba(148, 163, 184, .06) 0 1px, transparent 1px calc(100% / 24)),
+    radial-gradient(circle at 50% 45%, #10261d, #07131a 70%);
+  overflow: hidden;
+}
+
+.snakeduel-seg {
+  position: absolute;
+  width: calc(100% / 24);
+  height: calc(100% / 16);
+  border-radius: 28%;
+  transform: translate3d(calc(var(--x) * 100%), calc(var(--y) * 100%), 0);
+  transition: transform var(--t-fast) linear;
+  box-sizing: border-box;
+  padding: 6%;
+  background-clip: padding-box;
+}
+.snakeduel-seg--p1 {
+  background: linear-gradient(135deg, #86efac, #16a34a);
+  box-shadow: 0 0 10px rgba(74, 222, 128, .45);
+}
+.snakeduel-seg--p2 {
+  background: linear-gradient(135deg, #a5f3fc, #0891b2);
+  box-shadow: 0 0 10px rgba(34, 211, 238, .45);
+}
+.snakeduel-seg--head { z-index: 2; border-radius: 34%; }
+.snakeduel-seg--p1.snakeduel-seg--head {
+  background: linear-gradient(135deg, #dcfce7, #4ade80);
+  box-shadow: 0 0 20px rgba(74, 222, 128, .85);
+}
+.snakeduel-seg--p2.snakeduel-seg--head {
+  background: linear-gradient(135deg, #cffafe, #22d3ee);
+  box-shadow: 0 0 20px rgba(34, 211, 238, .85);
+}
+.snakeduel-seg--head::after {
+  content: "";
+  position: absolute;
+  width: 20%;
+  height: 20%;
+  border-radius: 50%;
+  background: #06131a;
+  right: 15%;
+  top: 15%;
+}
+
+.snakeduel-food {
+  position: absolute;
+  width: calc(100% / 24);
+  height: calc(100% / 16);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+}
+.snakeduel-food::before {
+  content: "";
+  width: 46%;
+  height: 46%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fecdd3, #f43f5e 70%);
+  box-shadow: 0 0 12px rgba(244, 63, 94, .8);
+  animation: snakeduel-pulse 1.05s ease-in-out infinite;
+}
+@keyframes snakeduel-pulse {
+  50% { transform: scale(1.25); filter: brightness(1.25); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snakeduel-seg { transition: none; }
+  .snakeduel-food::before { animation: none; }
+}

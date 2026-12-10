@@ -9,6 +9,11 @@ export function createMatchView(ctx) {
   let locked = false;
   let over = false;
   let timer = 0;
+  const BEST_KEY = 'best-moves:match';
+  const bestMoves = () => {
+    const value = ctx.storage.get(BEST_KEY, null);
+    return typeof value === 'number' && value > 0 ? value : null;
+  };
 
   function build() {
     ctx.board.innerHTML = '';
@@ -36,17 +41,32 @@ export function createMatchView(ctx) {
 
   function updateHud() {
     ctx.hud.setScore(ctx.mode === 'duo' ? `${scores[0]} : ${scores[1]}` : moves);
-    ctx.hud.setExtra(ctx.mode === 'duo' ? `轮到玩家 ${turn + 1}` : '步数');
+    if (ctx.mode === 'duo') {
+      ctx.hud.setExtra(`轮到玩家 ${turn + 1}`);
+    } else {
+      const best = bestMoves();
+      ctx.hud.setExtra(best ? `步数 · 最少 ${best}` : '步数');
+    }
   }
 
   function finish() {
     over = true;
-    const title = ctx.mode === 'duo'
+    const isDuo = ctx.mode === 'duo';
+    const title = isDuo
       ? (scores[0] === scores[1] ? '平局' : scores[0] > scores[1] ? '玩家 1 获胜' : '玩家 2 获胜')
       : '全部配对完成';
     ctx.fx.burst(50, 50, '#f472b6', 20);
-    ctx.hud.saveBest(Math.max(scores[0], scores[1]));
-    ctx.hud.overlay(title, `比分 ${scores.join(' : ')}`);
+    let desc = `比分 ${scores.join(' : ')}`;
+    if (!isDuo) {
+      const prev = bestMoves();
+      const isRecord = prev === null || moves < prev;
+      if (isRecord) ctx.storage.set(BEST_KEY, moves);
+      desc = `共 ${moves} 步${isRecord ? ' · 新纪录！' : prev ? ` · 最少 ${prev} 步` : ''}`;
+      updateHud();
+    } else {
+      ctx.hud.saveBest(Math.max(scores[0], scores[1]));
+    }
+    ctx.hud.overlay(title, desc);
     ctx.announce(title);
   }
 

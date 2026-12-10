@@ -1,0 +1,66 @@
+/* 弹球对战 / Pong Duel — 专用样式 */
+.board--pong {
+  width: min(90vw, 600px);
+  aspect-ratio: 5 / 3;
+  margin: 0 auto;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(34, 211, 238, .06), transparent 62%),
+    linear-gradient(160deg, #0c152b, #0a1020 70%);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, .18), 0 0 40px rgba(34, 211, 238, .12), var(--shadow);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.pong-net {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px dashed rgba(148, 163, 184, .38);
+  filter: drop-shadow(0 0 4px rgba(34, 211, 238, .35));
+}
+
+.pong-paddle {
+  position: absolute;
+  left: 2%;
+  width: 2%;
+  height: 20%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #67e8f9, #0891b2);
+  box-shadow: 0 0 14px rgba(34, 211, 238, .65), inset 0 0 6px rgba(255, 255, 255, .35);
+  transition: top 70ms linear;
+}
+
+.pong-paddle--2 {
+  left: 96%;
+  background: linear-gradient(180deg, #c4b5fd, #7c3aed);
+  box-shadow: 0 0 14px rgba(167, 139, 250, .6), inset 0 0 6px rgba(255, 255, 255, .3);
+}
+
+.pong-ball {
+  position: absolute;
+  width: 2%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #e0faff;
+  box-shadow: 0 0 12px 3px rgba(34, 211, 238, .9), 0 0 24px rgba(34, 211, 238, .45);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.pong-trail {
+  position: absolute;
+  width: 1.6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #22d3ee;
+  box-shadow: 0 0 8px rgba(34, 211, 238, .7);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pong-paddle { transition: none; }
+  .pong-trail { display: none; }
+}

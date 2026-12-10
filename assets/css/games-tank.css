@@ -1,0 +1,137 @@
+/* ---------- 坦克对决 ---------- */
+.board--tank {
+  --cell-w: calc(100% / 20);
+  --cell-h: calc(100% / 14);
+  width: min(90vw, 560px);
+  aspect-ratio: 20 / 14;
+  overflow: hidden;
+  position: relative;
+  background:
+    repeating-linear-gradient(0deg, rgba(148,163,184,.045) 0 1px, transparent 1px calc(100% / 14)),
+    repeating-linear-gradient(90deg, rgba(148,163,184,.045) 0 1px, transparent 1px calc(100% / 20)),
+    radial-gradient(circle at 50% 45%, #1a2238, #0b1020 78%);
+  box-shadow: inset 0 0 60px rgba(0,0,0,.55), 0 14px 40px rgba(0,0,0,.4);
+  touch-action: none;
+}
+.tank-floor {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 22% 70%, rgba(56,189,248,.07), transparent 22%),
+    radial-gradient(circle at 78% 30%, rgba(248,113,113,.07), transparent 22%);
+  pointer-events: none;
+}
+.tank-walls, .tank-bullets { position: absolute; inset: 0; pointer-events: none; }
+.tank-wall {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: calc(100% / 20);
+  height: calc(100% / 14);
+  padding: 1px;
+  box-sizing: border-box;
+}
+.tank-wall::before {
+  content: "";
+  display: block; width: 100%; height: 100%; border-radius: 2px;
+  background:
+    repeating-linear-gradient(135deg, rgba(0,0,0,.18) 0 3px, transparent 3px 6px),
+    linear-gradient(145deg, #64748b, #334155 60%, #1e293b);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.16), inset 0 -2px 0 rgba(0,0,0,.3), 0 2px 6px rgba(0,0,0,.4);
+  border: 1px solid rgba(148,163,184,.24);
+}
+.tank-unit {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: calc(100% / 20);
+  height: calc(100% / 14);
+  padding: 3px;
+  box-sizing: border-box;
+  z-index: 3;
+  transition: left 70ms linear, top 70ms linear;
+  pointer-events: none;
+}
+.tank-unit::before {
+  content: "";
+  position: absolute; inset: 3px;
+  border-radius: 18%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tank-color, var(--cyan)) 78%, white), var(--tank-color, var(--cyan)) 55%, color-mix(in srgb, var(--tank-color, var(--cyan)) 65%, black));
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 0 14px color-mix(in srgb, var(--tank-color, var(--cyan)) 55%, transparent);
+  transform: rotate(var(--rot, 0deg));
+  transition: transform 120ms var(--ease-out);
+}
+.tank-unit--p1 { --tank-color: var(--cyan); }
+.tank-unit--p2 { --tank-color: var(--amber); }
+.tank-unit[data-dir="right"] { --rot: 0deg; }
+.tank-unit[data-dir="down"] { --rot: 90deg; }
+.tank-unit[data-dir="left"] { --rot: 180deg; }
+.tank-unit[data-dir="up"] { --rot: 270deg; }
+.tank-turret {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 66%; height: 20%;
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+  transform-origin: center;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tank-color, var(--cyan)) 60%, #0b1020);
+  box-shadow: 0 0 6px rgba(255,255,255,.18);
+  transition: transform 120ms var(--ease-out);
+}
+.tank-turret::after {
+  content: "";
+  position: absolute;
+  right: -22%;
+  top: 50%;
+  width: 38%; height: 48%;
+  transform: translateY(-50%);
+  background: #cbd5e1;
+  border-radius: 0 2px 2px 0;
+}
+.tank-hp {
+  position: absolute;
+  left: 50%; bottom: -6px;
+  transform: translateX(-50%);
+  font-size: clamp(7px, 1.6vw, 11px);
+  line-height: 1;
+  color: var(--tank-color, var(--cyan));
+  text-shadow: 0 0 6px currentColor;
+  white-space: nowrap;
+  letter-spacing: -1px;
+  z-index: 4;
+}
+.tank-unit.is-ready::after {
+  content: "";
+  position: absolute; inset: 1px;
+  border: 1px solid color-mix(in srgb, var(--tank-color, var(--cyan)) 55%, transparent);
+  border-radius: 22%;
+  opacity: .6;
+}
+.tank-unit.is-hit { animation: tank-hit 240ms var(--ease-pop); }
+@keyframes tank-hit {
+  50% { scale: 1.35; filter: brightness(2.2); }
+}
+.tank-unit.is-dead { animation: tank-explode 520ms ease-out forwards; }
+@keyframes tank-explode {
+  0% { scale: 1; filter: brightness(1); }
+  35% { scale: 1.9; filter: brightness(3) sepia(1) saturate(6) hue-rotate(-30deg); }
+  100% { scale: .25; opacity: 0; filter: brightness(.4); }
+}
+.tank-bullet {
+  position: absolute;
+  width: 1.7%; height: 1.7%;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff, var(--bullet-color, var(--cyan)) 60%);
+  box-shadow: 0 0 12px 2px var(--bullet-color, var(--cyan));
+  z-index: 2;
+}
+.tank-bullet--p1 { --bullet-color: var(--cyan); }
+.tank-bullet--p2 { --bullet-color: var(--amber); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tank-unit, .tank-unit::before, .tank-turret { transition: none; }
+  .tank-unit.is-hit, .tank-unit.is-dead { animation: none; }
+  .tank-unit.is-dead { opacity: 0; }
+}
