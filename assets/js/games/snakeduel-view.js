@@ -93,7 +93,11 @@ export function createSnakeDuelView(ctx) {
     game.snakes.forEach((snake, player) => {
       segNodes[player].forEach((node, i) => {
         const seg = snake.body[i];
-        node.className = `snakeduel-seg snakeduel-seg--p${player + 1}${i === 0 ? ' snakeduel-seg--head' : ''}`;
+        const isHead = i === 0;
+        node.className = `snakeduel-seg snakeduel-seg--p${player + 1}${isHead ? ' snakeduel-seg--head' : ''}`;
+        // 双人模式给蛇头标注玩家编号，手机端可一眼辨认自己控制的蛇
+        if (isHead && ctx.mode === 'duo') node.dataset.owner = String(player + 1);
+        else if (isHead) node.removeAttribute('data-owner');
         node.style.setProperty('--x', seg.x);
         node.style.setProperty('--y', seg.y);
       });

@@ -35,15 +35,15 @@ export function spawnFood(snakes, rng = Math.random) {
   return free[pick];
 }
 
-// 创建初始对局。两条蛇左右分置，绝不重叠。
+// 创建初始对局。两条蛇左右分置、错开行，绝不重叠，也不会开局即相向对撞。
 export function createGame(mode = 'solo') {
   const snakes = [
     {
-      body: [{ x: 6, y: 8 }, { x: 5, y: 8 }, { x: 4, y: 8 }],
+      body: [{ x: 6, y: 5 }, { x: 5, y: 5 }, { x: 4, y: 5 }],
       dir: { x: 1, y: 0 }, grow: 0, alive: true, score: 0,
     },
     {
-      body: [{ x: 17, y: 8 }, { x: 18, y: 8 }, { x: 19, y: 8 }],
+      body: [{ x: 17, y: 10 }, { x: 18, y: 10 }, { x: 19, y: 10 }],
       dir: { x: -1, y: 0 }, grow: 0, alive: true, score: 0,
     },
   ];

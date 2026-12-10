@@ -105,3 +105,37 @@ describe('视图切换的 DOM 生命周期', () => {
     expect(e2eSrc).toContain('falling-next, .falling-cell');
   });
 });
+
+describe('双人对战手机端开局与身份', () => {
+  const snakeLogic = readFileSync(new URL('../assets/js/logic/snakeduel.js', import.meta.url), 'utf8');
+  const snakeView = readFileSync(new URL('../assets/js/games/snakeduel-view.js', import.meta.url), 'utf8');
+  const crawlLogic = readFileSync(new URL('../assets/js/logic/crawl.js', import.meta.url), 'utf8');
+  const crawlView = readFileSync(new URL('../assets/js/games/crawl-view.js', import.meta.url), 'utf8');
+  const pongView = readFileSync(new URL('../assets/js/games/pong-view.js', import.meta.url), 'utf8');
+  const duoCss = readFileSync(new URL('../assets/css/games-snakeduel.css', import.meta.url), 'utf8');
+
+  it('贪吃蛇与贪吃路径双蛇初始错开行，避免开局对头相撞', () => {
+    expect(snakeLogic).toMatch(/\{ x: 6, y: 5 \}/);
+    expect(snakeLogic).toMatch(/\{ x: 17, y: 10 \}/);
+    expect(crawlLogic).toMatch(/\{ x: 6, y: 6 \}/);
+    expect(crawlLogic).toMatch(/\{ x: 13, y: 13 \}/);
+  });
+
+  it('蛇头在双人模式标注玩家编号', () => {
+    expect(snakeView).toContain("node.dataset.owner = String(player + 1)");
+    expect(crawlView).toContain("node.dataset.owner = String(player + 1)");
+    expect(duoCss).toContain('content: attr(data-owner)');
+  });
+
+  it('手柄 P1/P2 用不同强调色区分', () => {
+    expect(cssSrc).toContain('--pad-accent: var(--cyan)');
+    expect(cssSrc).toContain('--pad-accent: var(--violet)');
+    expect(cssSrc).toContain('color: var(--pad-accent)');
+  });
+
+  it('pong 双人模式启用手柄并支持按住方向输入', () => {
+    expect(pongView).toContain("ctx.setPad(ctx.mode === 'duo')");
+    expect(pongView).toContain('supportsHeldDir: true');
+    expect(pongView).toContain("type === 'keydown' || type === 'keyup'");
+  });
+});

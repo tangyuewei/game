@@ -212,6 +212,8 @@ export function createPongView(ctx) {
       level = 1;
       wins = 0;
       reset();
+      // 双人对战显示两侧手柄；单人模式用指针/触摸控制左挡板，无需手柄
+      ctx.setPad(ctx.mode === 'duo');
       loop.play();
     },
     restart() {
@@ -229,8 +231,21 @@ export function createPongView(ctx) {
       loop.stop();
       held.clear();
     },
+    supportsHeldDir: true,
     handleInput(type, payload) {
-      if (over || !game || type !== 'pointer') return;
+      if (over || !game) return;
+      // 手机手柄：core 对手柄方向键派发 keydown/keyup（按住移动、松开停止）
+      if (type === 'keydown' || type === 'keyup') {
+        const up = payload.dir === 'up', down = payload.dir === 'down';
+        if (!up && !down) return;
+        const code = payload.player === 2
+          ? (up ? 'ArrowUp' : 'ArrowDown')
+          : (up ? 'KeyW' : 'KeyS');
+        if (type === 'keydown') held.add(code);
+        else held.delete(code);
+        return;
+      }
+      if (type !== 'pointer') return;
       if (payload.phase !== 'down' && payload.phase !== 'move') return;
       const y = clamp((payload.y / 100) * logic.H - logic.PADDLE_H / 2, 0, logic.H - logic.PADDLE_H);
       const current = ctx.mode === 'duo' && payload.player === 2 ? p2Target : p1Target;

@@ -38,15 +38,28 @@
   background: linear-gradient(135deg, #cffafe, #22d3ee);
   box-shadow: 0 0 20px rgba(34, 211, 238, .85);
 }
+/* 蛇头朝向标记移到左上角，给中央编号让位 */
 .snakeduel-seg--head::after {
   content: "";
   position: absolute;
-  width: 20%;
-  height: 20%;
+  width: 16%;
+  height: 16%;
   border-radius: 50%;
   background: #06131a;
-  right: 15%;
-  top: 15%;
+  left: 14%;
+  top: 14%;
+}
+/* 蛇头正中的玩家编号：手机小屏也能一眼认出自己是哪条蛇 */
+.snakeduel-seg--head[data-owner]::before {
+  content: attr(data-owner);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 900 clamp(11px, 2.8vw, 17px)/1 var(--font, sans-serif);
+  color: #06131a;
+  text-shadow: 0 0 2px rgba(255, 255, 255, .6);
+  z-index: 1;
 }
 
 .snakeduel-food {

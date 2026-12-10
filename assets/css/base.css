@@ -208,12 +208,17 @@ button:focus-visible,
 .pad { display: flex; justify-content: space-around; gap: 16px; margin-top: 22px; flex-wrap: wrap; }
 .board, .pad, .pad__side button { touch-action: none; -webkit-user-select: none; user-select: none; }
 .pad__side {
+  --pad-accent: var(--cyan);
   display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: 20px repeat(2, 56px) 46px;
   gap: 6px; justify-content: center; padding: 10px 14px; border-radius: 14px;
   background: rgba(21, 27, 50, .7); border: 1px solid var(--line);
 }
-.pad__side--p2 { border-color: rgba(167, 139, 250, .5); }
-.pad__label { grid-column: 1 / -1; text-align: center; font-size: 11px; color: var(--muted); }
+.pad__side--p2 { --pad-accent: var(--violet); border-color: rgba(167, 139, 250, .5); }
+.pad__side--p1 { border-color: rgba(56, 189, 248, .5); }
+.pad__label {
+  grid-column: 1 / -1; text-align: center; font-size: 12px; font-weight: 800;
+  letter-spacing: .06em; color: var(--pad-accent);
+}
 .pad__side button {
   min-width: 56px; min-height: 46px; border-radius: 12px; cursor: pointer;
   border: 1px solid var(--line); background: var(--panel-2); color: var(--text);

@@ -39,7 +39,11 @@ export function createCrawlView(ctx) {
       while (nodes.length > crawl.body.length) nodes.pop().remove();
       crawl.body.forEach((seg, index) => {
         const node = nodes[index];
-        node.className = `crawl-seg${index === 0 ? ' crawl-seg--head' : ''}${player === 1 ? ' crawl-seg--duo' : ''}`;
+        const isHead = index === 0;
+        node.className = `crawl-seg${isHead ? ' crawl-seg--head' : ''}${player === 1 ? ' crawl-seg--duo' : ''}`;
+        // 双人模式蛇头标注玩家编号，手机端可一眼辨认自己
+        if (isHead && ctx.mode === 'duo') node.dataset.owner = String(player + 1);
+        else if (isHead) node.removeAttribute('data-owner');
         node.style.setProperty('--x', seg.x);
         node.style.setProperty('--y', seg.y);
       });

@@ -8,8 +8,8 @@ export function createState(mode = 'solo') {
       mode,
       tick: 0,
       crawls: [
-        { body: [{ x: 6, y: 10 }, { x: 5, y: 10 }, { x: 4, y: 10 }], dir: { x: 1, y: 0 }, alive: true, score: 0, deathStep: Infinity },
-        { body: [{ x: 13, y: 10 }, { x: 14, y: 10 }, { x: 15, y: 10 }], dir: { x: -1, y: 0 }, alive: true, score: 0, deathStep: Infinity },
+        { body: [{ x: 6, y: 6 }, { x: 5, y: 6 }, { x: 4, y: 6 }], dir: { x: 1, y: 0 }, alive: true, score: 0, deathStep: Infinity },
+        { body: [{ x: 13, y: 13 }, { x: 14, y: 13 }, { x: 15, y: 13 }], dir: { x: -1, y: 0 }, alive: true, score: 0, deathStep: Infinity },
       ],
       food: null,
     };
