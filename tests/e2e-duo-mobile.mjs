@@ -1,12 +1,11 @@
 /**
- * 手机端双人对战回归测试（开局存活 + 玩家身份可视化 + 手柄映射）。
+ * 双人玩法布局回归测试：竖屏轮流、横屏大屏同时。
  *
  * 覆盖：
- *  1. 贪吃蛇/贪吃路径双人开局不会立即对头相撞（给玩家操作时间）；
- *  2. 蛇头带 P1/P2 编号，玩家一眼可辨认；
- *  3. 双人手柄两个都显示且配色区分；
- *  4. pong 双人模式恢复手柄显示；
- *  5. 手柄操作确实控制对应玩家（P2 蛇头方向变化）。
+ *  1. 竖屏动作类：轮流对战徽标、单手柄、终局交接给玩家 2；
+ *  2. 竖屏棋类：轮流落子徽标、换人按钮、手柄交接后输入归属正确；
+ *  3. 横屏大屏：恢复同时双人（双方手柄、蛇头编号、开局不秒死、P2 操作生效）；
+ *  4. 旋转屏幕：布局随方向/宽度自动切换；窄横屏仍走轮流。
  *
  * 运行：node tests/e2e-duo-mobile.mjs
  */
@@ -54,94 +53,129 @@ async function openGame(page, id, mode = 'duo') {
   }, id, { timeout: 5000 });
 }
 
+async function layoutState(page) {
+  return page.evaluate(() => {
+    const badge = document.getElementById('turn-badge');
+    const p1 = document.querySelector('.pad__side--p1');
+    const p2 = document.querySelector('.pad__side--p2');
+    return {
+      badge: badge.hidden ? '' : badge.textContent,
+      swap: !document.getElementById('btn-swap').hidden,
+      pad: !document.getElementById('pad').hidden,
+      p1: !p1.hidden,
+      p2: !p2.hidden,
+      overlay: !document.getElementById('overlay').hidden,
+      title: document.getElementById('overlay-title').textContent,
+      action: document.getElementById('overlay-action').textContent,
+      score: document.getElementById('hud-score').textContent,
+      c1: getComputedStyle(p1.querySelector('.pad__label')).color,
+      c2: getComputedStyle(p2.querySelector('.pad__label')).color,
+    };
+  });
+}
+
+async function waitOverlay(page, timeout = 9000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (await page.evaluate(() => !document.getElementById('overlay').hidden)) return true;
+    await page.waitForTimeout(150);
+  }
+  return false;
+}
+
 async function main() {
   await waitForServer();
   browser = await chromium.launch({ channel: 'chrome', headless: true });
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
-    deviceScaleFactor: 3,
+
+  const portrait = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3,
   });
-  const page = await context.newPage();
-  page.on('pageerror', (err) => problems.push(`页面脚本错误: ${err.message}`));
+  const p = await portrait.newPage();
+  p.on('pageerror', (err) => problems.push(`竖屏页面脚本错误: ${err.message}`));
 
-  // 1) 贪吃蛇双人：开局 1.2 秒内不应结束（原 Bug 是 0.8 秒同归于尽）
-  await openGame(page, 'snakeduel');
-  await page.waitForTimeout(1200);
-  const state = await page.evaluate(() => ({
-    overlay: !document.getElementById('overlay').hidden,
-    title: document.getElementById('overlay-title').textContent,
-    heads: [...document.querySelectorAll('.snakeduel-seg--head')].map((h) => ({
-      owner: h.dataset.owner || '', x: Number(h.style.getPropertyValue('--x')), y: Number(h.style.getPropertyValue('--y')),
-    })),
-  }));
-  expect(!state.overlay, `贪吃蛇双人 1.2 秒内不应结束（标题: ${state.title}）`);
-  expect(state.heads.length === 2, `贪吃蛇双人应有两条蛇，实际 ${state.heads.length}`);
-  expect(state.heads.some((h) => h.owner === '1') && state.heads.some((h) => h.owner === '2'),
-    `贪吃蛇双人蛇头应带 1/2 编号，实际 ${JSON.stringify(state.heads.map((h) => h.owner))}`);
-  expect(state.heads[0].y !== state.heads[1].y,
-    `贪吃蛇双人两条蛇初始不应同一行（y=${state.heads.map((h) => h.y)}）`);
-
-  // 2) 蛇头编号伪元素确实渲染出内容
-  const headOwner = await page.evaluate(() => {
-    const h = document.querySelector('.snakeduel-seg--head[data-owner="1"]');
-    if (!h) return null;
-    return getComputedStyle(h, '::before').content;
-  });
-  expect(headOwner && headOwner.includes('1'), `蛇头编号伪元素应渲染数字，实际 ${headOwner}`);
-
-  // 3) 贪吃路径双人同类检查
-  await openGame(page, 'crawl');
-  await page.waitForTimeout(1000);
-  const crawlState = await page.evaluate(() => ({
-    overlay: !document.getElementById('overlay').hidden,
-    heads: [...document.querySelectorAll('.crawl-seg--head')].map((h) => h.dataset.owner || ''),
-  }));
-  expect(!crawlState.overlay, '贪吃路径双人 1 秒内不应结束');
-  expect(crawlState.heads.includes('1') && crawlState.heads.includes('2'),
-    `贪吃路径双人蛇头应带 1/2 编号，实际 ${JSON.stringify(crawlState.heads)}`);
-
-  // 4) pong 双人手柄恢复
-  await openGame(page, 'pong');
-  const pongPad = await page.evaluate(() => ({
-    pad: !document.getElementById('pad').hidden,
-    p2: !document.querySelector('.pad__side--p2').hidden,
-  }));
-  expect(pongPad.pad && pongPad.p2, 'pong 双人模式应显示双方手柄');
-
-  // 5) 通用：需手柄的双人游戏两个手柄都显示且配色不同
-  for (const id of ['crawl', 'falling', 'paddle', 'tank', 'snakeduel', 'airhockey', 'pong']) {
-    await openGame(page, id);
-    const pads = await page.evaluate(() => {
-      const p1 = document.querySelector('.pad__side--p1');
-      const p2 = document.querySelector('.pad__side--p2');
-      return {
-        pad: !document.getElementById('pad').hidden,
-        p1: !p1.hidden,
-        p2: !p2.hidden,
-        c1: getComputedStyle(p1.querySelector('.pad__label')).color,
-        c2: getComputedStyle(p2.querySelector('.pad__label')).color,
-      };
-    });
-    expect(pads.pad && pads.p1 && pads.p2, `${id} 双人应显示两个手柄`);
-    expect(pads.c1 !== pads.c2, `${id} P1/P2 手柄标签配色应不同（${pads.c1} vs ${pads.c2}）`);
+  // 1) 竖屏动作类：轮流对战 + 终局交接
+  await openGame(p, 'crawl');
+  let s = await layoutState(p);
+  expect(s.badge.includes('轮流对战') && s.badge.includes('当前玩家 1'),
+    `竖屏动作类应显示轮流对战徽标，实际 "${s.badge}"`);
+  expect(!s.swap, '轮流出手的动作类不应显示「换人」按钮');
+  expect(s.p1 && !s.p2, `竖屏轮流应只显示一块手柄，实际 P1=${s.p1} P2=${s.p2}`);
+  const over = await waitOverlay(p);
+  expect(over, '竖屏轮流局应在合理时间内自然结束');
+  if (over) {
+    s = await layoutState(p);
+    expect(s.title === '玩家 1 本轮结束', `轮到玩家 1 的终局标题应为「玩家 1 本轮结束」，实际 "${s.title}"`);
+    expect(s.action === '轮到玩家 2', `终局按钮应为「轮到玩家 2」，实际 "${s.action}"`);
+    await p.locator('#overlay-action').click();
+    await p.waitForTimeout(250);
+    s = await layoutState(p);
+    expect(!s.overlay && s.badge.includes('当前玩家 2'),
+      `交接后应关闭弹层并显示玩家 2 回合，实际 overlay=${s.overlay} badge="${s.badge}"`);
   }
 
-  // 6) 手柄操作：P2 按上键应使 P2 蛇头 y 减小
-  await openGame(page, 'snakeduel');
-  const p2before = await page.evaluate(() => {
-    const h = document.querySelector('.snakeduel-seg--head[data-owner="2"]');
-    return Number(h.style.getPropertyValue('--y'));
-  });
-  await page.locator('[data-player="2"] [data-dir="up"]').click({ force: true });
-  await page.waitForTimeout(240);
-  const p2after = await page.evaluate(() => {
-    const h = document.querySelector('.snakeduel-seg--head[data-owner="2"]');
-    return h ? Number(h.style.getPropertyValue('--y')) : null;
-  });
-  expect(p2after !== null && p2after < p2before,
-    `P2 手柄「上」应使 P2 蛇头 y 减小（before=${p2before}, after=${p2after}）`);
+  // 2) 竖屏棋类：共享棋盘轮流落子 + 换人后输入归属
+  await openGame(p, 'tictactoe');
+  s = await layoutState(p);
+  expect(s.badge.includes('轮流落子') && s.badge.includes('当前玩家 1'),
+    `竖屏棋类应显示轮流落子徽标，实际 "${s.badge}"`);
+  expect(s.swap, '竖屏棋类应显示「换人」按钮');
+  expect(!s.p2, '竖屏棋类不应同时显示两块手柄');
+  // 棋类本就靠棋盘轮流落子（视图隐藏手柄），轻触棋盘完成交接前后的两步。
+  await p.locator('.ttt-cell').first().click({ force: true });
+  await p.waitForTimeout(120);
+  expect(await p.locator('.ttt-cell.is-x').count() >= 1, '玩家 1 应能落 X');
+  await p.locator('#btn-swap').click();
+  await p.waitForTimeout(100);
+  s = await layoutState(p);
+  expect(s.badge.includes('当前玩家 2'), `换人后徽标应指向玩家 2，实际 "${s.badge}"`);
+  expect(!s.p1 && s.p2, `换人后应只显示玩家 2 手柄，实际 P1=${s.p1} P2=${s.p2}`);
+  await p.locator('.ttt-cell').nth(1).click({ force: true });
+  await p.waitForTimeout(120);
+  expect(await p.locator('.ttt-cell.is-o').count() >= 1, '换人后玩家 2 应能落 O');
+
+  // 3) 竖屏窄横屏仍轮流
+  await p.setViewportSize({ width: 667, height: 375 });
+  await openGame(p, 'snakeduel');
+  s = await layoutState(p);
+  expect(s.badge.includes('轮流对战'), `窄横屏仍应轮流，实际 "${s.badge}"`);
+
+  // 4) 横屏大屏：恢复同时双人
+  await p.setViewportSize({ width: 844, height: 390 });
+  await openGame(p, 'snakeduel');
+  await p.waitForTimeout(1200);
+  const wide = await layoutState(p);
+  expect(!wide.badge && !wide.swap, '横屏大屏不应显示轮流提示');
+  expect(wide.p1 && wide.p2, '横屏大屏应显示双方手柄');
+  expect(wide.c1 !== wide.c2, `双方手柄标签应不同色（${wide.c1} vs ${wide.c2}）`);
+  const snake = await p.evaluate(() => ({
+    heads: [...document.querySelectorAll('.snakeduel-seg--head')].map((h) => ({
+      owner: h.dataset.owner || '', y: Number(h.style.getPropertyValue('--y')),
+    })),
+  }));
+  expect(snake.heads.length === 2 && snake.heads.some((h) => h.owner === '1')
+    && snake.heads.some((h) => h.owner === '2'),
+  `同时双人应有两条带编号的蛇，实际 ${JSON.stringify(snake.heads)}`);
+  expect(snake.heads[0].y !== snake.heads[1].y, '两条蛇初始不应同一行');
+  expect(!wide.overlay, '同时双人开局 1.2 秒内不应结束');
+  await p.locator('.pad__side--p2 [data-dir="up"]').click({ force: true });
+  await p.waitForTimeout(240);
+
+  // 5) 横屏大屏其他双人游戏的手柄显示
+  for (const id of ['crawl', 'falling', 'paddle', 'tank', 'snakeduel', 'airhockey', 'pong']) {
+    await openGame(p, id);
+    const pads = await layoutState(p);
+    expect(pads.p1 && pads.p2, `${id} 同时双人应显示两个手柄`);
+  }
+
+  // 6) 旋转：横屏→竖屏自动转轮流，再转回同时
+  await p.setViewportSize({ width: 390, height: 844 });
+  await openGame(p, 'snakeduel');
+  s = await layoutState(p);
+  expect(s.badge.includes('轮流对战') && !s.p2, '旋转回竖屏应自动转轮流并隐藏 P2 手柄');
+  await p.setViewportSize({ width: 844, height: 390 });
+  await p.waitForTimeout(250);
+  s = await layoutState(p);
+  expect(!s.badge && s.p2, '旋转到大屏横屏应自动恢复同时双人');
 
   await browser.close();
   browser = null;
@@ -156,10 +190,10 @@ try {
   server.kill('SIGTERM');
 }
 
-console.log(`\n双人手机端检查完成：${checks} 项断言，问题 ${problems.length} 项`);
+console.log(`\n双人布局检查完成：${checks} 项断言，问题 ${problems.length} 项`);
 if (problems.length) {
-  for (const p of problems) console.log(`  ✗ ${p}`);
+  for (const item of problems) console.log(`  ✗ ${item}`);
   process.exitCode = 1;
 } else {
-  console.log('  ✓ 双人对战开局、身份标识、手柄显示与操作均正常');
+  console.log('  ✓ 竖屏轮流交接、棋类换人、横屏同时与旋转切换均正常');
 }

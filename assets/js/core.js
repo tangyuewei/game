@@ -15,7 +15,29 @@ let lastRouteId = null;
 const state = { mode: 'solo' };
 const gyro = { active: false, base: null, lastAt: 0, lastDir: '' };
 
+// 双人同时游玩需要横屏且宽度足够；竖屏或窄横屏只能轮流，
+// 否则两块手柄 + 双人对战画面在手机上显示不全。
+const SIMUL_MIN_W = 760;
+let currentLayout = 'normal';
+let turnSession = null;
+let activePlayer = 1;
+
 const $ = (id) => document.getElementById(id);
+
+export function canPlaySimultaneously() {
+  if (typeof matchMedia !== 'function') return true;
+  if (!matchMedia('(pointer: coarse)').matches) return true; // 桌面键盘无需遮挡空间
+  if (matchMedia('(orientation: portrait)').matches) return false;
+  return (window.innerWidth || 0) >= SIMUL_MIN_W;
+}
+
+function resolveLayout(mode, def) {
+  if (mode !== 'duo' || canPlaySimultaneously()) return { layout: 'normal', ctxMode: mode };
+  // 棋类本身按回合交替落子：共用一个棋盘与一组手柄，点「换人」交接。
+  // 动作/分数类无法交替操控同一局：改为各自玩一局再比拼分数。
+  if (def && def.turnStyle === 'shared') return { layout: 'shared', ctxMode: 'duo' };
+  return { layout: 'turn', ctxMode: 'solo' };
+}
 
 export function registerGame(def) {
   registry.set(def.id, def);
@@ -95,6 +117,8 @@ function initDom() {
     overlayAction: $('overlay-action'),
     back: $('btn-back'),
     gyro: $('btn-gyro'),
+    turnBadge: $('turn-badge'),
+    swap: $('btn-swap'),
     pause: document.querySelector('[data-act="pause"]'),
     restart: document.querySelector('[data-act="restart"]'),
     modes: Array.from(document.querySelectorAll('[data-mode]')),
@@ -136,7 +160,7 @@ function parseRoute() {
   return { id, mode: mode === 'duo' ? 'duo' : 'solo' };
 }
 
-function buildCtx(def, mode) {
+function buildCtx(def, mode, layout) {
   const board = els.board;
   board.className = `board board--${def.id}`;
   board.setAttribute('role', 'group');
@@ -264,6 +288,7 @@ function buildCtx(def, mode) {
     board,
     fxLayer: els.fx,
     mode,
+    layout,
     hud,
     fx,
     storage,
@@ -278,6 +303,7 @@ function buildCtx(def, mode) {
       els.pad.hidden = !visible;
       els.pads[0].hidden = false;
       els.pads[1].hidden = mode !== 'duo';
+      if (layout === 'shared') updateSharedPad();
     },
     dispatch(type, payload) {
       dispatch(type, payload);
@@ -285,8 +311,82 @@ function buildCtx(def, mode) {
   };
 }
 
+function updateSharedPad() {
+  if (!els || !els.pads) return;
+  for (const side of els.pads) {
+    const player = Number(side.dataset.player);
+    side.hidden = player !== activePlayer;
+    const label = side.querySelector('.pad__label');
+    if (label) label.textContent = `玩家 ${player}${player === activePlayer ? ' · 当前' : ''}`;
+  }
+}
+
+function updateTurnBadge() {
+  if (!els || !els.turnBadge) return;
+  const show = currentLayout === 'turn' || currentLayout === 'shared';
+  els.turnBadge.hidden = !show;
+  if (!show) return;
+  if (currentLayout === 'shared') {
+    els.turnBadge.textContent = `轮流落子 · 当前玩家 ${activePlayer} · 点「换人」交给对方`;
+  } else {
+    els.turnBadge.textContent = `轮流对战 · 当前玩家 ${turnSession ? turnSession.player : 1} · 横屏大屏可同时玩`;
+  }
+}
+
+// 过关/续关不是一局结束，不能触发交接；只有终局浮层才结算。
+function isProgressOverlay(title, desc, options) {
+  const text = `${title || ''}${desc || ''}${options?.actionLabel || ''}`;
+  return /过关|通过|下一关|继续挑战|进入第/.test(text);
+}
+
+// 动作/分数类：竖屏下两人各玩一局，结束后交接设备，最后比分。
+function installTurnRounds(ctx) {
+  const session = { player: 1, scores: [null, null] };
+  turnSession = session;
+  const realOverlay = ctx.hud.overlay;
+  ctx.hud.overlay = (title, desc, options) => {
+    if (isProgressOverlay(title, desc, options)) {
+      realOverlay(title, desc, options);
+      return;
+    }
+    const scoreText = els.score.textContent.trim();
+    const parsed = Number.parseInt(scoreText, 10);
+    const score = Number.isFinite(parsed) ? parsed : 0;
+    if (session.player === 1) {
+      session.scores[0] = score;
+      realOverlay('玩家 1 本轮结束', `得分 ${score} · 请把设备交给玩家 2`, {
+        actionLabel: '轮到玩家 2',
+        onAction: () => handOverTurn(ctx, 2),
+      });
+      return;
+    }
+    session.scores[1] = score;
+    const a = session.scores[0] || 0;
+    const b = score;
+    const result = a === b ? '平局' : (a > b ? '玩家 1 获胜' : '玩家 2 获胜');
+    realOverlay(result, `玩家 1 ${a} : ${b} 玩家 2`, {
+      actionLabel: '再来一局',
+      onAction: () => {
+        session.scores = [null, null];
+        handOverTurn(ctx, 1);
+      },
+    });
+  };
+}
+
+function handOverTurn(ctx, player) {
+  turnSession.player = player;
+  ctx.hud.hideOverlay();
+  updateTurnBadge();
+  restart();
+}
+
 function dispatch(type, payload) {
   if (!currentCtrl) return;
+  // 共享手柄的棋类：手柄/键盘/触屏只代表当前拿设备的人，由核心改写玩家编号。
+  if (currentLayout === 'shared' && payload && typeof payload === 'object' && 'player' in payload) {
+    payload = { ...payload, player: activePlayer };
+  }
   if (typeof currentCtrl.handleInput === 'function') {
     currentCtrl.handleInput(type, payload);
   }
@@ -326,6 +426,11 @@ function route() {
     const restoreScroll = lastRouteId ? homeScrollY : null;
     lastRouteId = null;
     destroyCurrent();
+    currentLayout = 'normal';
+    turnSession = null;
+    activePlayer = 1;
+    if (els.turnBadge) els.turnBadge.hidden = true;
+    if (els.swap) els.swap.hidden = true;
     els.home.hidden = false;
     els.stage.hidden = true;
     renderHome();
@@ -337,12 +442,16 @@ function route() {
     location.replace('#/');
     return;
   }
+  const { layout, ctxMode } = resolveLayout(mode, def);
   if (!lastRouteId) homeScrollY = window.scrollY || window.pageYOffset || 0;
   else if (lastRouteId !== id) homeScrollY = 0;
   lastRouteId = id;
   window.scrollTo(0, 0);
   destroyCurrent();
-  state.mode = mode;
+  state.mode = ctxMode;
+  currentLayout = layout;
+  turnSession = null;
+  activePlayer = 1;
   els.home.hidden = true;
   els.stage.hidden = false;
   els.title.textContent = def.name;
@@ -353,10 +462,21 @@ function route() {
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', String(active));
   }
-  const ctx = buildCtx(def, mode);
+  const ctx = buildCtx(def, ctxMode, layout);
   currentDef = def;
+  if (layout === 'turn') installTurnRounds(ctx);
+  if (layout === 'shared') {
+    const baseSetPad = ctx.setPad;
+    ctx.setPad = (visible) => {
+      baseSetPad(visible);
+      updateSharedPad();
+    };
+  }
   currentCtrl = def.create(ctx);
   currentCtrl.start();
+  if (els.swap) els.swap.hidden = layout !== 'shared';
+  if (layout === 'shared') updateSharedPad();
+  updateTurnBadge();
 }
 
 function restart() {
@@ -526,6 +646,13 @@ function attachGlobalEvents() {
   els.restart.addEventListener('click', restart);
   els.pause.addEventListener('click', togglePause);
   els.gyro.addEventListener('click', toggleGyro);
+  els.swap.addEventListener('click', () => {
+    if (currentLayout !== 'shared') return;
+    activePlayer = activePlayer === 1 ? 2 : 1;
+    updateSharedPad();
+    updateTurnBadge();
+    showToast(`轮到玩家 ${activePlayer}`);
+  });
   els.overlayAction.addEventListener('click', () => {
     const action = overlayAction;
     overlayAction = null;
@@ -584,6 +711,18 @@ function attachGlobalEvents() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && currentCtrl && !paused) togglePause();
   });
+  const onViewportChange = () => {
+    const { id, mode } = parseRoute();
+    if (!id || mode !== 'duo') return;
+    const def = registry.get(id);
+    if (!def) return;
+    const next = resolveLayout(mode, def).layout;
+    if (next === currentLayout) return;
+    showToast(next === 'normal' ? '已切换为双人同时对战' : '屏幕空间不足，已切换为轮流玩法');
+    route();
+  };
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', onViewportChange);
   window.addEventListener('hashchange', route);
 }
 

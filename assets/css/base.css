@@ -159,6 +159,11 @@ button:focus-visible,
 }
 .btn--ghost { background: transparent; }
 .btn--primary { background: linear-gradient(135deg, var(--cyan), var(--violet)); color: #08111f; font-weight: 700; border: 0; }
+.turn-badge {
+  padding: 7px 11px; border-radius: 10px; font-size: 12px; line-height: 1.35;
+  background: rgba(167, 139, 250, .12); border: 1px solid rgba(167, 139, 250, .45); color: #d6c7ff;
+}
+.btn--swap { border-color: rgba(167, 139, 250, .55); color: #d6c7ff; }
 .btn--toggle[aria-pressed="true"] { border-color: var(--green); color: var(--green); background: rgba(52,211,153,.1); box-shadow: 0 0 0 3px rgba(52,211,153,.08); }
 
 .stage__body { display: flex; justify-content: center; margin: 16px 0 20px; }

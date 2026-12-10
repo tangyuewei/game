@@ -104,6 +104,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '鼠标 / 轻触落子；单人模式你执 X 对战 AI；双人模式玩家一 WASD + 空格，玩家二方向键 + Enter。',
   gyro: false,
+  turnStyle: 'shared',
   create: createTicTacToeView,
 });
 
@@ -117,6 +118,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '玩家一：A/D 选列，空格 / W 落子；玩家二：方向键选列、Enter 落子；鼠标 / 触摸点击棋盘列落子。',
   gyro: false,
+  turnStyle: 'shared',
   create: createConnectFourView,
 });
 
@@ -130,6 +132,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '玩家一：WASD 移动光标、空格落子；玩家二：方向键移动、Enter 落子；鼠标 / 触摸点击落子。',
   gyro: false,
+  turnStyle: 'shared',
   create: createGomokuView,
 });
 
@@ -143,6 +146,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '电脑：WASD 移动光标 + 空格落子，或鼠标 / 触摸点击；单人你执黑先手，双人玩家一 WASD+空格执黑、玩家二方向键+Enter 执白。',
   gyro: false,
+  turnStyle: 'shared',
   create: createReversiView,
 });
 
@@ -182,6 +186,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '玩家一：WASD 选格、空格选中 / 落子；玩家二：方向键 + Enter；鼠标 / 触摸点击也可走棋。',
   gyro: false,
+  turnStyle: 'shared',
   create: createCheckersView,
 });
 
@@ -221,6 +226,7 @@ registerGame({
   tags: ['棋类', '双人', '策略', 'AI对战'],
   help: '布置阶段点击放置舰船、R 键旋转，可点「随机布置」；对战阶段点击敌方海域开火。单人挑战电脑。',
   gyro: false,
+  turnStyle: 'shared',
   create: createBattleshipView,
 });
 

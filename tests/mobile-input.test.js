@@ -139,3 +139,36 @@ describe('双人对战手机端开局与身份', () => {
     expect(pongView).toContain("type === 'keydown' || type === 'keyup'");
   });
 });
+
+describe('竖屏轮流与横屏同时的双人布局', () => {
+  const appSrc = readFileSync(new URL('../assets/js/app.js', import.meta.url), 'utf8');
+  const htmlSrc = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const duoE2e = readFileSync(new URL('./e2e-duo-mobile.mjs', import.meta.url), 'utf8');
+
+  it('按触屏方向与屏幕宽度决定是否允许同时双人', () => {
+    expect(coreSrc).toContain('export function canPlaySimultaneously()');
+    expect(coreSrc).toContain("matchMedia('(orientation: portrait)')");
+    expect(coreSrc).toContain('SIMUL_MIN_W');
+    expect(coreSrc).toContain("window.addEventListener('orientationchange', onViewportChange)");
+  });
+
+  it('竖屏分流为轮流对战与轮流落子，过关浮层不触发交接', () => {
+    expect(coreSrc).toContain("def.turnStyle === 'shared'");
+    expect(coreSrc).toContain("realOverlay('玩家 1 本轮结束'");
+    expect(coreSrc).toContain('isProgressOverlay');
+    expect(appSrc.match(/turnStyle: 'shared'/g) || []).toHaveLength(6);
+  });
+
+  it('界面提供轮流徽标与换人按钮', () => {
+    expect(htmlSrc).toContain('id="turn-badge"');
+    expect(htmlSrc).toContain('id="btn-swap"');
+    expect(cssSrc).toContain('.turn-badge');
+  });
+
+  it('e2e 同时覆盖竖屏轮流交接、换人和横屏恢复', () => {
+    expect(duoE2e).toContain('width: 667, height: 375');
+    expect(duoE2e).toContain('width: 844, height: 390');
+    expect(duoE2e).toContain('轮到玩家 2');
+    expect(duoE2e).toContain('轮流落子');
+  });
+});
