@@ -279,6 +279,120 @@ button:focus-visible,
   .stage__controls { margin-bottom: 4px; }
 }
 
+/* ---------- 触屏手柄：按屏幕比例布局，绝不覆盖棋盘 ---------- */
+/* 吸底悬浮（position: sticky）会压住棋盘下方内容，触屏一律回归文档流。 */
+@media (pointer: coarse) {
+  .pad {
+    position: static;
+    z-index: auto;
+    background: none;
+  }
+}
+
+/* 小高度屏幕共用紧凑手柄尺寸，竖屏与横屏不再重复声明。 */
+@media (pointer: coarse) and (max-height: 700px) {
+  .pad__side {
+    grid-template-columns: repeat(3, 40px);
+    grid-template-rows: 12px repeat(2, 40px) 34px;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .pad__side button { min-width: 40px; min-height: 40px; }
+}
+
+/* 竖屏：棋盘区吸收剩余高度，手柄固定在文档流末尾，二者都不出视口。 */
+@media (pointer: coarse) and (orientation: portrait) {
+  .app {
+    display: flex;
+    flex-direction: column;
+    /* 页头占据 44px，扣除后 stage 才能完整落在视口内。 */
+    height: calc(100dvh - 48px);
+    padding-bottom: 0;
+  }
+  .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .stage__head, .stage__bar, .stage__controls, #pad { flex: 0 0 auto; }
+  .stage__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    align-items: center;
+  }
+  /* 保留各游戏自身宽度，仅用最大高度约束，避免 aspect-ratio 棋盘塌陷。 */
+  .board-wrap, #board { max-height: 100%; }
+}
+
+/* 竖屏且高度有限：压缩四周留白，让棋盘与手柄同时完整落在视口内。 */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 700px) {
+  .site-header { padding-top: 4px; padding-bottom: 0; }
+  .app { padding-top: 2px; }
+  .stage { padding-top: 0; }
+  /* 辅助区域单行紧凑，腾出高度给棋盘，避免手柄压住棋盘。 */
+  .stage__head { flex-wrap: nowrap; gap: 6px; }
+  #btn-back { white-space: nowrap; flex: 0 0 auto; min-height: 30px; padding: 0 8px; }
+  .stage__title { font-size: 16px; }
+  .stage__subtitle { display: none; }
+  .hud__item { padding: 3px 5px; font-size: 10px; }
+  .stage__bar { flex-wrap: nowrap; gap: 4px; margin: 4px 0; }
+  .segmented__btn { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .stage__bar .btn { min-height: 30px; padding: 0 8px; font-size: 12px; }
+  .turn-badge { max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 6px; font-size: 10px; }
+  .stage__body { margin: 4px 0; }
+  .stage__controls { flex-wrap: nowrap; margin-bottom: 2px; }
+  .stage__controls .stage__help { display: none; }
+  .stage__controls .btn { min-height: 32px; }
+  .pad { margin-top: 4px; padding: 4px 0; }
+  #board.board--falling { --cell: min(3.2vw, calc((100dvh - 350px) / 20)); }
+}
+
+/* 横屏：棋盘居中，两块手柄分列左右，互不重叠且都完整可见。 */
+@media (pointer: coarse) and (orientation: landscape) {
+  .site-header { display: none; }
+  .app { padding-top: 2px; padding-bottom: 2px; }
+  .stage {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head head head"
+      "bar bar bar"
+      "p1 body p2"
+      "controls controls controls";
+    height: calc(100dvh - 8px);
+    padding-top: 0;
+  }
+  .stage__head { grid-area: head; }
+  .stage__head .stage__titlewrap { display: none; }
+  .hud { gap: 4px; }
+  .hud__item { padding: 3px 6px; font-size: 11px; }
+  .stage__bar { grid-area: bar; margin: 2px 0; }
+  .stage__body { grid-area: body; margin: 0; align-self: center; justify-self: center; }
+  .stage__controls { grid-area: controls; }
+  .stage__controls .stage__help { display: none; }
+  .stage__controls .btn { min-height: 32px; padding: 0 10px; }
+  /* 让 .pad__side 直接成为 grid 项，分别落在棋盘左右两侧。 */
+  .pad { display: contents; }
+  .pad[hidden] { display: none; }
+  .pad__side { align-self: center; justify-self: center; }
+  .pad__side--p1 { grid-area: p1; }
+  .pad__side--p2 { grid-area: p2; }
+  .board-wrap { max-height: calc(100dvh - 140px); }
+  /* 左右各预留 160px 手柄区，棋盘按剩余高度与宽度自适应保持比例。 */
+  #board {
+    width: auto;
+    height: calc(100dvh - 140px);
+    max-width: calc(100vw - 340px);
+  }
+  #board.board--falling {
+    --cell: min(3.2vw, calc((100dvh - 160px) / 20));
+    width: calc(var(--cell) * 10);
+    height: calc(var(--cell) * 20);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important; animation-iteration-count: 1 !important;

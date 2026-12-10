@@ -172,3 +172,36 @@ describe('竖屏轮流与横屏同时的双人布局', () => {
     expect(duoE2e).toContain('轮流落子');
   });
 });
+
+describe('手柄按屏幕比例布局，不遮挡棋盘', () => {
+  const padE2e = readFileSync(new URL('./e2e-pad-layout.mjs', import.meta.url), 'utf8');
+
+  it('触屏手柄不再吸底悬浮覆盖棋盘', () => {
+    expect(cssSrc).toContain('@media (pointer: coarse) {');
+    expect(cssSrc).toContain('position: static;');
+  });
+
+  it('横屏手柄分列棋盘左右两侧', () => {
+    expect(cssSrc).toContain('@media (pointer: coarse) and (orientation: landscape)');
+    expect(cssSrc).toContain('grid-template-areas:');
+    expect(cssSrc).toContain('.pad { display: contents; }');
+    expect(cssSrc).toContain('.pad__side--p1 { grid-area: p1; }');
+    expect(cssSrc).toContain('.pad__side--p2 { grid-area: p2; }');
+    expect(cssSrc).toContain('max-width: calc(100vw - 340px)');
+  });
+
+  it('竖屏手柄留在文档流，辅助区域紧凑让位棋盘', () => {
+    expect(cssSrc).toContain('@media (pointer: coarse) and (orientation: portrait) {');
+    expect(cssSrc).toContain('height: calc(100dvh - 48px)');
+    expect(cssSrc).toContain('.stage__controls .stage__help { display: none; }');
+  });
+
+  it('e2e 覆盖四种屏幕比例与几何约束', () => {
+    expect(padE2e).toContain('w: 360, h: 640');
+    expect(padE2e).toContain('w: 844, h: 390');
+    expect(padE2e).toContain('w: 667, h: 375');
+    expect(padE2e).toContain('手柄应可见');
+    expect(padE2e).toContain('遮挡棋盘');
+    expect(padE2e).toContain('可玩高度');
+  });
+});
