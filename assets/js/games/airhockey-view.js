@@ -105,12 +105,12 @@ export function createAirHockeyView(ctx) {
         level += 1;
         ctx.storage.set('level:airhockey', level);
         ctx.hud.overlay(title, `${desc} · 进入第 ${level} 关`, {
-          actionLabel: '下一关', onAction: () => reset(),
+          actionLabel: '下一关', onAction: () => { reset(); loop.play(); },
         });
       } else {
         level = 1;
         ctx.storage.set('level:airhockey', level);
-        ctx.hud.overlay(title, desc, { actionLabel: '再来一局', onAction: () => reset() });
+        ctx.hud.overlay(title, desc, { actionLabel: '再来一局', onAction: () => { reset(); loop.play(); } });
       }
     } else {
       ctx.hud.overlay(title, desc);

@@ -73,6 +73,10 @@ export function createCheckersView(ctx) {
         if (cursors[0].r === r && cursors[0].c === c) cls += ' checkers-cell--cursor1';
         if (ctx.mode === 'duo' && cursors[1].r === r && cursors[1].c === c) cls += ' checkers-cell--cursor2';
         node.className = cls;
+        const piece = value === '1' || value === '1K' ? '红方'
+          : value === '2' || value === '2K' ? '白方' : '';
+        const king = value === '1K' || value === '2K' ? '王' : '';
+        node.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列 ${piece}${king}${piece ? '棋' : '空位'}`);
       }
     }
   }

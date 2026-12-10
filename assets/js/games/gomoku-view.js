@@ -58,6 +58,7 @@ export function createGomokuView(ctx) {
         cell.style.top = `${r * CELL}%`;
         cell.style.width = `${CELL}%`;
         cell.style.height = `${CELL}%`;
+        cell.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列 空位`);
         grid.appendChild(cell);
         row.push(cell);
       }
@@ -172,6 +173,7 @@ export function createGomokuView(ctx) {
     const stone = document.createElement('span');
     stone.className = `gmk-stone gmk-stone--${game.last.player}`;
     cell.appendChild(stone);
+    cell.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列 ${game.last.player === 1 ? '黑子' : '白子'}`);
     if (lastStone) lastStone.classList.remove('is-last');
     stone.classList.add('is-last');
     lastStone = stone;

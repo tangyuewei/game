@@ -180,23 +180,26 @@ export function chooseMove(board, player, rng = Math.random, difficulty = 'norma
   const random = typeof rng === 'function' ? rng : Math.random;
   const tier = DIFFICULTIES.includes(difficulty) ? difficulty : 'normal';
 
-  // 所有档位都先抓立即获胜、再堵对手的立即获胜。
+  // 抓立即获胜与封堵对手：随难度提升概率，避免低难度过强。
+  const smartChance = tier === 'easy' ? 0.25 : tier === 'normal' ? 0.7 : 1;
   const win = winningColumn(board, player, valid);
-  if (win >= 0) return win;
+  if (win >= 0 && random() < smartChance) return win;
   const block = winningColumn(board, opponent, valid);
-  if (block >= 0) return block;
+  if (block >= 0 && random() < smartChance) return block;
 
   if (tier === 'easy') {
+    // 简单档以随机落子为主，仅轻微偏好中心，避免每次都被中心列吸引。
     const center = (COLS - 1) / 2;
-    let best = -1;
+    const noise = valid.map((col) => (random() - 0.5) * 4);
+    let best = valid[0];
     let bestScore = -Infinity;
-    for (const col of valid) {
-      const score = center - Math.abs(col - center) + random() * 0.9;
+    valid.forEach((col, i) => {
+      const score = noise[i] - Math.abs(col - center) * 0.25;
       if (score > bestScore) {
         bestScore = score;
         best = col;
       }
-    }
+    });
     return best;
   }
 

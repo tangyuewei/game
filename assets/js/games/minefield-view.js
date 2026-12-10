@@ -64,6 +64,10 @@ export function createMinefieldView(ctx) {
             node.textContent = String(cell.adj);
           }
         }
+        let state = '未翻开';
+        if (cell.flagged) state = '已标记';
+        else if (cell.revealed) state = cell.adj ? `周围 ${cell.adj} 雷` : '安全';
+        node.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列 ${state}`);
         if (cursor.r === r && cursor.c === c) {
           node.style.outline = '2px solid var(--cyan)';
           node.style.outlineOffset = '-2px';
@@ -222,7 +226,7 @@ export function createMinefieldView(ctx) {
     }
     if (event.code === 'Space' || event.code === 'Enter') {
       event.preventDefault();
-      if (!event.repeat && !over && started) doReveal(cursor.r, cursor.c);
+      if (!event.repeat && !over) doReveal(cursor.r, cursor.c);
     } else if (event.code === 'KeyF') {
       event.preventDefault();
       if (!event.repeat) doFlag(cursor.r, cursor.c);

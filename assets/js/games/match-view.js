@@ -62,6 +62,9 @@ export function createMatchView(ctx) {
     cards.forEach((card, index) => {
       nodes[index].classList.toggle('is-flipped', card.flipped);
       nodes[index].classList.toggle('is-matched', card.matched);
+      nodes[index].setAttribute('aria-label', card.matched
+        ? `已配对 ${card.face}`
+        : card.flipped ? `已翻开 ${card.face}` : '未翻开的卡片');
     });
   }
 

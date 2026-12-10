@@ -122,6 +122,7 @@ export function createPaddleView(ctx) {
     beginServe();
     ensureRender();
     updateHud();
+    loop.play();
   }
 
   function beginServe() {
@@ -262,6 +263,7 @@ export function createPaddleView(ctx) {
   }
 
   return {
+    supportsHeldDir: true,
     start() {
       reset();
       ctx.setPad(true);
@@ -297,6 +299,16 @@ export function createPaddleView(ctx) {
       if (type === 'tiltmove') {
         const desired = clamp(logic.WIDTH / 2 + (payload.gamma || 0) * 8, 0, logic.WIDTH);
         targets[0] = clamp(desired, targets[0] - 24, targets[0] + 24);
+        return;
+      }
+      if (type === 'keydown') {
+        if (payload.dir === 'left') keyDirs[player] = -1;
+        else if (payload.dir === 'right') keyDirs[player] = 1;
+        return;
+      }
+      if (type === 'keyup') {
+        if (payload.dir === 'left' && keyDirs[player] < 0) keyDirs[player] = 0;
+        else if (payload.dir === 'right' && keyDirs[player] > 0) keyDirs[player] = 0;
         return;
       }
       if (type === 'key') {

@@ -127,6 +127,8 @@ export function aiDir(game, player, rng = Math.random, difficulty = 'normal') {
     if (opposite(dir, snake.dir)) continue;
     const next = { x: head.x + dir.x, y: head.y + dir.y };
     if (!inBounds(next) || occupied.has(keyOf(next))) continue;
+    // 对手蛇头当前所在格绝不主动冲撞：对头相撞会双杀。
+    if (heads.some((h) => h && sameCell(h, next))) continue;
     let score = random() * (0.01 + (1 - skill) * 0.4); // 低难度更随机
     if (target) {
       const dist = Math.abs(target.x - next.x) + Math.abs(target.y - next.y);

@@ -8,6 +8,9 @@ let cleanups = [];
 let toastTimer = 0;
 let paused = false;
 let overlayAction = null;
+let overlayFocusBefore = null;
+let homeScrollY = 0;
+let lastRouteId = null;
 
 const state = { mode: 'solo' };
 const gyro = { active: false, base: null, lastAt: 0, lastDir: '' };
@@ -136,12 +139,15 @@ function parseRoute() {
 function buildCtx(def, mode) {
   const board = els.board;
   board.className = `board board--${def.id}`;
+  board.setAttribute('role', 'group');
+  board.setAttribute('aria-label', `${def.name} 游戏区域`);
   board.removeAttribute('style');
   board.innerHTML = '';
   board.classList.remove('is-shaking', 'is-flash');
   els.fx.innerHTML = '';
   els.overlay.hidden = true;
   overlayAction = null;
+  overlayFocusBefore = null;
   els.overlayAction.textContent = '再来一局';
   els.score.textContent = '0';
   els.best.textContent = String(storage.get(`best:${def.id}`, 0));
@@ -187,10 +193,17 @@ function buildCtx(def, mode) {
       const label = options && options.actionLabel ? options.actionLabel : '再来一局';
       els.overlayAction.textContent = label;
       overlayAction = options && typeof options.onAction === 'function' ? options.onAction : null;
+      if (els.overlay.hidden) overlayFocusBefore = document.activeElement;
       els.overlay.hidden = false;
+      els.overlayAction.focus({ preventScroll: true });
     },
     hideOverlay() {
       els.overlay.hidden = true;
+      overlayAction = null;
+      if (overlayFocusBefore && document.contains(overlayFocusBefore)) {
+        overlayFocusBefore.focus({ preventScroll: true });
+      }
+      overlayFocusBefore = null;
     },
   };
 
@@ -302,10 +315,13 @@ function setPaused(value) {
 function route() {
   const { id, mode } = parseRoute();
   if (!id) {
+    const restoreScroll = lastRouteId ? homeScrollY : null;
+    lastRouteId = null;
     destroyCurrent();
     els.home.hidden = false;
     els.stage.hidden = true;
     renderHome();
+    if (restoreScroll !== null) window.scrollTo(0, restoreScroll);
     return;
   }
   const def = registry.get(id);
@@ -313,6 +329,10 @@ function route() {
     location.replace('#/');
     return;
   }
+  if (!lastRouteId) homeScrollY = window.scrollY || window.pageYOffset || 0;
+  else if (lastRouteId !== id) homeScrollY = 0;
+  lastRouteId = id;
+  window.scrollTo(0, 0);
   destroyCurrent();
   state.mode = mode;
   els.home.hidden = true;
@@ -350,6 +370,15 @@ function onKeyDown(event) {
   if (event.code === 'Escape') {
     event.preventDefault();
     location.hash = '#/';
+    return;
+  }
+  if (!els.overlay.hidden) {
+    if (event.code === 'Tab') {
+      // 结果弹层打开时把焦点锁在弹层内
+      event.preventDefault();
+      els.overlayAction.focus({ preventScroll: true });
+    }
+    // 弹层打开时其余按键不送入游戏
     return;
   }
   if (event.code === 'KeyR') {
@@ -502,13 +531,46 @@ function attachGlobalEvents() {
       if (id) location.hash = `#/${id}/${btn.dataset.mode}`;
     });
   }
+  // 方向键：按住类游戏（tank/paddle）用 pointer 按下/抬起实现"按住移动、松开停止"；
+  // 其余游戏仍走单次 key，避免松开时误触发第二步。
+  const clearHeldDir = (player, dir) => dispatch('keyup', { dir, player });
   for (const side of els.pads) {
+    side.addEventListener('pointerdown', (event) => {
+      const button = event.target.closest('button[data-dir]');
+      if (!button || button.dataset.dir === 'action' || event.repeat) return;
+      if (!currentCtrl?.supportsHeldDir) return; // 一次性移动游戏：只由 click 处理
+      event.preventDefault();
+      button.setPointerCapture?.(event.pointerId);
+      button.classList.add('is-held');
+      dispatch('keydown', { dir: button.dataset.dir, player: Number(side.dataset.player) });
+    });
+    const release = (event) => {
+      const button = event.target.closest('button[data-dir]');
+      if (!button || button.dataset.dir === 'action') return;
+      if (!button.classList.contains('is-held')) return;
+      button.classList.remove('is-held');
+      clearHeldDir(Number(side.dataset.player), button.dataset.dir);
+    };
+    side.addEventListener('pointerup', release);
+    side.addEventListener('pointercancel', release);
+    side.addEventListener('lostpointercapture', release);
+    // 键盘（或辅助技术）触发的方向键 click：单次按下语义；action 键照旧。
+    side.addEventListener('keydown', (event) => {
+      if (event.repeat) return;
+      const button = event.target.closest('button[data-dir]');
+      if (!button || (event.code !== 'Space' && event.code !== 'Enter')) return;
+      const dir = button.dataset.dir;
+      dispatch('key', { dir, action: dir === 'action', player: Number(side.dataset.player) });
+    });
+    // 一次性移动游戏（merge/crawl/falling/棋盘类）由 click 发单步 key；
+    // 持有方向的游戏由 pointerdown/keyup 处理，click 不再重复。
     side.addEventListener('click', (event) => {
       const button = event.target.closest('button[data-dir]');
-      if (!button) return;
-      const player = Number(side.dataset.player);
+      if (!button || event.detail === 0) return;
       const dir = button.dataset.dir;
-      dispatch(dir === 'action' ? 'key' : 'key', { dir, action: dir === 'action', player });
+      if (button.dataset.dir === 'action' || !currentCtrl?.supportsHeldDir) {
+        dispatch('key', { dir, action: dir === 'action', player: Number(side.dataset.player) });
+      }
     });
   }
   document.addEventListener('visibilitychange', () => {

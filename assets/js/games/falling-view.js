@@ -176,7 +176,7 @@ export function createFallingView(ctx) {
       ctx.fx.float(50, 40, `${result.cleared} 行`, '#34d399');
       if (ctx.mode === 'duo') {
         const other = sides[1 - index];
-        const garbage = [0, 1, 2, 4][result.cleared] || 0;
+        const garbage = [0, 1, 2, 4, 6][result.cleared] || 0;
         if (garbage) {
           other.board = logic.addGarbage(other.board, garbage);
           other.lockTimer = 0;

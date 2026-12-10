@@ -57,6 +57,7 @@ export function createConnectFourView(ctx) {
         cell.style.setProperty('--r', r);
         cell.style.setProperty('--c', c);
         cell.innerHTML = '<span class="cf-cell__hole"></span><span class="cf-cell__disc"></span>';
+        cell.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列 空位`);
         ctx.board.appendChild(cell);
         row.push(cell);
       }
@@ -73,6 +74,7 @@ export function createConnectFourView(ctx) {
         cell.classList.toggle('is-p2', piece === 2);
         cell.classList.toggle('is-empty', piece == null);
         cell.classList.remove('is-dropping');
+        cell.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列 ${piece === 1 ? '玩家一棋子' : piece === 2 ? '玩家二棋子' : '空位'}`);
         if (dropInfo && dropInfo.valid && dropInfo.row === r && dropInfo.col === c) {
           void cell.offsetWidth;
           cell.classList.add('is-dropping');

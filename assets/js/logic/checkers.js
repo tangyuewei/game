@@ -201,7 +201,8 @@ function evaluate(board, player) {
 // 极大极小 + alpha-beta 搜索（纯函数，给定 rng 结果确定）。
 function negamax(board, player, depth, alpha, beta, rng) {
   const moves = legalMoves(board, player);
-  if (depth === 0 || !moves.length) return evaluate(board, player);
+  if (!moves.length) return -100000 + depth; // 无子可动为负，越早分出胜负越好
+  if (depth === 0) return evaluate(board, player);
   let best = -Infinity;
   for (const move of moves) {
     const after = boardAfterMove(board, move, player);

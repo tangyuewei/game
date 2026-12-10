@@ -25,18 +25,18 @@ export function createTicTacToeView(ctx) {
     return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
   }
 
-  // 连胜/关卡越高，AI 难度越强：普通 → 中等 → 不可战胜。
+  // 连胜/关卡越高，AI 难度越强：简单 → 普通 → 困难。
   function difficulty() {
     if (ctx.mode === 'duo') return 'normal';
     const f = levelFactor(soloLevel);
     if (f >= 0.5) return 'hard';
-    if (f >= 0.2) return 'medium';
-    return 'normal';
+    if (f >= 0.2) return 'normal';
+    return 'easy';
   }
 
   function difficultyLabel() {
     const d = difficulty();
-    return d === 'hard' ? '困难' : d === 'medium' ? '中等' : '普通';
+    return d === 'hard' ? '困难' : d === 'easy' ? '简单' : '普通';
   }
 
   function clearAiTimer() {

@@ -148,17 +148,17 @@
   white-space: nowrap;
 }
 
-.board--battleship .bs-handoff .btn { min-height: 34px; padding: 0 12px; font-size: 12px; }
+.board--battleship .bs-handoff .btn { min-height: 40px; padding: 0 12px; font-size: 13px; }
 .board--battleship .bs-handoff__start:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 
 /* 己方舰队切换按钮：放在棋盘外上方 */
 .board--battleship .bs-toggle {
   position: absolute;
-  top: -46px;
+  top: -50px;
   right: 0;
-  min-height: 34px;
+  min-height: 40px;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: 13px;
   z-index: 10;
 }
 .board--battleship .bs-toggle[aria-pressed="true"] {

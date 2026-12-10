@@ -1,0 +1,85 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+const coreSrc = readFileSync(new URL('../assets/js/core.js', import.meta.url), 'utf8');
+const tankSrc = readFileSync(new URL('../assets/js/games/tank-view.js', import.meta.url), 'utf8');
+const paddleSrc = readFileSync(new URL('../assets/js/games/paddle-view.js', import.meta.url), 'utf8');
+const cssSrc = readFileSync(new URL('../assets/css/base.css', import.meta.url), 'utf8');
+const gamesCssSrc = readFileSync(new URL('../assets/css/games.css', import.meta.url), 'utf8');
+const minefieldSrc = readFileSync(new URL('../assets/js/games/minefield-view.js', import.meta.url), 'utf8');
+
+describe('触控方向键按住语义', () => {
+  it('core 用 pointerdown 按下方向键并捕获指针', () => {
+    expect(coreSrc).toContain("side.addEventListener('pointerdown'");
+    expect(coreSrc).toContain("button.setPointerCapture?.(event.pointerId)");
+    expect(coreSrc).toContain("dispatch('keydown'");
+  });
+
+  it('core 松开/取消时释放方向键', () => {
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      expect(coreSrc).toContain(`side.addEventListener('${type}'`);
+    }
+    expect(coreSrc).toContain("dispatch('keyup'");
+  });
+
+  it('按住语义由视图能力标记开启，一次性游戏仍走 click', () => {
+    expect(coreSrc).toContain('currentCtrl?.supportsHeldDir');
+    expect(tankSrc).toContain('supportsHeldDir: true');
+    expect(paddleSrc).toContain('supportsHeldDir: true');
+    expect(coreSrc).toContain("side.addEventListener('click'");
+  });
+
+  it('action 键仍为单次点击，且过滤键盘重复', () => {
+    expect(coreSrc).toMatch(/button\.dataset\.dir === 'action'[^\n]*return/);
+    expect(coreSrc).toContain('event.repeat');
+  });
+
+  it('tank 与 paddle 视图处理 keydown/keyup 释放状态', () => {
+    expect(tankSrc).toContain("type === 'keydown'");
+    expect(tankSrc).toContain("type === 'keyup'");
+    expect(paddleSrc).toContain("type === 'keydown'");
+    expect(paddleSrc).toContain("type === 'keyup'");
+  });
+
+  it('触控按钮至少 44px 且带按下反馈', () => {
+    expect(cssSrc).toContain('min-height: 46px');
+    expect(cssSrc).toContain('.pad__side button.is-held');
+    expect(cssSrc).toContain('env(safe-area-inset-bottom)');
+  });
+});
+
+describe('移动端布局与路由滚动', () => {
+  it('粗指针小屏将触控区固定在底部并压缩留白', () => {
+    expect(cssSrc).toMatch(/@media \(max-width: 820px\) and \(pointer: coarse\)/);
+    expect(cssSrc).toMatch(/\.pad \{[\s\S]*?position: sticky;[\s\S]*?bottom: 0;/);
+    expect(cssSrc).toContain('grid-template-columns: repeat(3, 46px)');
+  });
+
+  it('进入游戏时回到顶部，返回首页时恢复之前的滚动位置', () => {
+    expect(coreSrc).toContain('homeScrollY = window.scrollY');
+    expect(coreSrc).toContain('window.scrollTo(0, 0)');
+    expect(coreSrc).toContain('window.scrollTo(0, restoreScroll)');
+  });
+
+  it('棋盘向辅助技术声明名称', () => {
+    expect(coreSrc).toContain("board.setAttribute('role', 'group')");
+    expect(coreSrc).toContain("board.setAttribute('aria-label'");
+  });
+
+  it('结果弹层具备对话框语义并管理键盘焦点', () => {
+    const htmlSrc = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    expect(htmlSrc).toMatch(/id="overlay"[^>]*role="dialog"/);
+    expect(htmlSrc).toMatch(/aria-modal="true"/);
+    expect(coreSrc).toContain('overlayFocusBefore = document.activeElement');
+    expect(coreSrc).toContain('els.overlayAction.focus({ preventScroll: true })');
+  });
+
+  it('粗指针下压缩 app 留白，落块棋盘缩小以适配手机屏', () => {
+    expect(cssSrc).toMatch(/\.app \{ padding-top: 6px; padding-bottom: max\(12px, env\(safe-area-inset-bottom\)\)/);
+    expect(gamesCssSrc).toContain('.board--falling { --cell: clamp(12px, 3.6vw, 30px); }');
+  });
+
+  it('雷区键盘操作可完成首次翻开，不被 started 状态挡住', () => {
+    expect(minefieldSrc).toContain('if (!event.repeat && !over) doReveal(cursor.r, cursor.c);');
+  });
+});

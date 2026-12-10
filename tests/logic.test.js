@@ -92,8 +92,8 @@ describe('落块消行', () => {
   it('垃圾行保留一个空洞', () => {
     const board = falling.createBoard();
     const next = falling.addGarbage(board, 1, () => 0.5);
-    expect(next[0].filter((cell) => cell === null)).toHaveLength(1);
-    expect(next[0][5]).toBeNull();
+    expect(next[19].filter((cell) => cell === null)).toHaveLength(1);
+    expect(next[19][5]).toBeNull();
   });
 
   it('碰撞检测覆盖墙壁', () => {

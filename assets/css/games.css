@@ -88,6 +88,9 @@
   width: calc(var(--cell) * 10); height: calc(var(--cell) * 20);
   background: radial-gradient(circle at 50% 10%, #1a2244, #0c1226);
 }
+@media (max-width: 820px) and (pointer: coarse) {
+  .board--falling { --cell: clamp(12px, 3.6vw, 30px); }
+}
 .falling-duo .board--falling { --cell: clamp(11px, 2.7vw, 20px); }
 .falling-cell {
   position: absolute; width: var(--cell); height: var(--cell); padding: 1px;
@@ -174,6 +177,9 @@
 .board--match {
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
   width: min(90vw, 420px); padding: 10px; background: linear-gradient(160deg, #1d2542, #10162c);
+}
+@media (max-width: 820px) and (pointer: coarse) {
+  .board--match { width: min(80vw, 420px); }
 }
 .match-card { aspect-ratio: 1; perspective: 900px; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 12px; }
 .match-card__inner {

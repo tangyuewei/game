@@ -65,7 +65,7 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  font-size: clamp(28px, 8%, 56px);
+  font-size: clamp(28px, 8vw, 56px);
   font-weight: 700;
   color: #e0faff;
   text-shadow: 0 0 18px rgba(34, 211, 238, .9);

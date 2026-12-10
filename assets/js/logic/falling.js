@@ -99,7 +99,7 @@ export function addGarbage(board, count, rng = Math.random) {
   for (let i = 0; i < count; i += 1) {
     const hole = Math.floor(rng() * COLS) % COLS;
     const row = Array.from({ length: COLS }, (_, c) => (c === hole ? null : '#64748b'));
-    next = [row, ...next.slice(0, ROWS - 1)];
+    next = [...next.slice(1), row];
   }
   return next;
 }

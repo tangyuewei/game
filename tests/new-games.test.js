@@ -191,6 +191,35 @@ describe('西洋跳棋 checkers', () => {
   });
 });
 
+describe('游戏平衡与进度回归', () => {
+  it('四子棋 easy 档不会必然封堵立即取胜点', () => {
+    const b = Array.from({ length: 6 }, () => Array(7).fill(null));
+    b[5][0] = b[5][1] = b[5][2] = 1;
+    b[5][3] = 2; // 玩家 2 的立即获胜点在列 3
+    const moves = Array.from({ length: 20 }, () => cf.chooseMove(b, 2, Math.random, 'easy'));
+    expect(moves.some((m) => m !== 3)).toBe(true);
+  });
+  it('井字棋 AI 难度档位均为合法值', () => {
+    for (const d of ['easy', 'normal', 'hard']) {
+      const b = Array(9).fill(null);
+      expect(ttt.chooseMove(b, 'O', fixed, d)).not.toBeNull();
+    }
+  });
+  it('跳棋无合法着返回空着列表', () => {
+    const b = Array.from({ length: 8 }, () => Array(8).fill(0));
+    expect(checkers.legalMoves(b, 1)).toEqual([]);
+  });
+  it('贪吃蛇 AI 不主动撞对手蛇头', () => {
+    const g = snake.createGame('duo');
+    const me = g.snakes[1];
+    me.body = [{ x: 5, y: 5 }, { x: 5, y: 6 }, { x: 5, y: 7 }];
+    g.snakes[0].body = [{ x: 4, y: 5 }, { x: 3, y: 5 }, { x: 2, y: 5 }];
+    me.dir = { x: 0, y: 1 };
+    const d = snake.aiDir(g, 1, fixed, 'expert');
+    expect(d).not.toEqual({ x: -1, y: 0 });
+  });
+});
+
 describe('贪吃蛇对战 snakeduel', () => {
   it('初始双蛇与食物', () => {
     const g = snake.createGame('duo');

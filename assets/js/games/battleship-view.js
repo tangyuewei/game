@@ -102,6 +102,7 @@ export function createBattleshipView(ctx) {
         node.className = 'bs-cell';
         node.dataset.r = String(r);
         node.dataset.c = String(c);
+        node.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列`);
         node.innerHTML = '<span class="bs-cell__ship"></span><span class="bs-cell__marker"></span><span class="bs-cell__preview"></span>';
         rows.appendChild(node);
         row.push(node);
@@ -200,6 +201,8 @@ export function createBattleshipView(ctx) {
         cell.classList.toggle('is-cursor', r === cursor[0] && c === cursor[1]);
         cell.classList.toggle('is-occupied', fleetSoFar.some((ship) => ship.cells.some((p) => p.r === r && p.c === c)));
         cell.classList.toggle('is-picked', pickedUp != null && pickedUp.cells.some((p) => p.r === r && p.c === c));
+        const occupied = fleetSoFar.some((ship) => ship.cells.some((p) => p.r === r && p.c === c));
+        cell.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列 ${occupied ? '有舰船' : '空'}${r === cursor[0] && c === cursor[1] ? ' 光标' : ''}`);
       }
     }
     renderPreview();
@@ -264,6 +267,8 @@ export function createBattleshipView(ctx) {
         cell.classList.toggle('is-miss', mark === 'miss');
         cell.classList.toggle('is-sunk', sunkMap.has(key));
         cell.classList.toggle('is-cursor', r === cursor[0] && c === cursor[1]);
+        const state = mark === 'hit' ? '命中' : mark === 'miss' ? '未命中' : showOwnBoard && ownShipKeys.has(key) ? '己方舰船' : '未知';
+        cell.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列 ${state}`);
         cell.style.setProperty('--sunk-i', sunkMap.has(key) ? String(sunkMap.get(key)) : '-1');
       }
     }

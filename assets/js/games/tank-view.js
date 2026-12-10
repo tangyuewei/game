@@ -345,6 +345,7 @@ export function createTankView(ctx) {
   ctx.listen(document, 'keyup', onKeyUp);
 
   return {
+    supportsHeldDir: true,
     start() {
       loadLevel();
       reset();
@@ -375,12 +376,21 @@ export function createTankView(ctx) {
       if (finished || !state || paused) return;
       const player = clamp((payload.player || 1) - 1, 0, 1);
       if (ctx.mode === 'solo' && player === 1) return;
+      if (type === 'keydown') {
+        if (payload.dir) pressDir(player, payload.dir);
+        return;
+      }
+      if (type === 'keyup') {
+        if (payload.dir) releaseDir(player, payload.dir);
+        return;
+      }
       if (type === 'key') {
         if (payload.action) {
           logic.shoot(state, player);
           sync();
           updateHud();
         } else if (payload.dir) {
+          // 兼容键盘设备（core 的键盘转 key）；方向键按下即压栈，抬起由 document keyup 处理。
           pressDir(player, payload.dir);
         }
         return;

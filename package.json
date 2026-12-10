@@ -10,6 +10,7 @@
     "check": "node --check assets/js/app.js && node --check assets/js/core.js"
   },
   "devDependencies": {
+    "playwright-core": "^1.65.2",
     "vitest": "^2.1.9"
   }
 }
