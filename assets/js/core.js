@@ -144,6 +144,14 @@ function buildCtx(def, mode) {
   board.removeAttribute('style');
   board.innerHTML = '';
   board.classList.remove('is-shaking', 'is-flash');
+  // 兜底防线：移除上一款游戏在棋盘容器外注入的任何 DOM。
+  // 视图层若把节点挂到 .board-wrap，单靠 board.innerHTML 清理不到，会残留画面。
+  const wrap = board.parentElement;
+  if (wrap) {
+    for (const child of Array.from(wrap.children)) {
+      if (child !== board && child !== els.fx && child !== els.overlay) child.remove();
+    }
+  }
   els.fx.innerHTML = '';
   els.overlay.hidden = true;
   overlayAction = null;

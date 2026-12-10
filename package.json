@@ -7,6 +7,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "node tests/e2e-cleanup.mjs",
     "check": "node --check assets/js/app.js && node --check assets/js/core.js"
   },
   "devDependencies": {

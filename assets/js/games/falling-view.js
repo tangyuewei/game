@@ -64,12 +64,16 @@ export function createFallingView(ctx) {
       });
     } else {
       containers = [ctx.board];
-      let preview = ctx.board.parentElement && ctx.board.parentElement.querySelector('.falling-next');
+      const wrap = ctx.board.parentElement;
+      let preview = wrap && wrap.querySelector('.falling-next');
       if (!preview) {
         preview = document.createElement('div');
         preview.className = 'falling-next';
-        ctx.board.parentElement.insertBefore(preview, ctx.board);
+        wrap.insertBefore(preview, ctx.board);
       }
+      // 预览节点注入在棋盘容器之外，buildCtx 的 board.innerHTML 清理不到它。
+      // 必须在视图销毁时主动移除，否则切换游戏后其方块图案会残留在新画面上。
+      ctx.onDestroy(() => preview.remove());
       previewNodes = [preview];
     }
     previewNodes.forEach((node) => { if (node) node.textContent = ''; });

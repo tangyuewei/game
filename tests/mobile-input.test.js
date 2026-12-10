@@ -83,3 +83,25 @@ describe('移动端布局与路由滚动', () => {
     expect(minefieldSrc).toContain('if (!event.repeat && !over) doReveal(cursor.r, cursor.c);');
   });
 });
+
+describe('视图切换的 DOM 生命周期', () => {
+  const fallingSrc = readFileSync(new URL('../assets/js/games/falling-view.js', import.meta.url), 'utf8');
+
+  it('落块消行在棋盘外注入的预览节点必须登记销毁清理', () => {
+    expect(fallingSrc).toContain('wrap.insertBefore(preview, ctx.board)');
+    expect(fallingSrc).toMatch(/ctx\.onDestroy\(\(\) => preview\.remove\(\)\)/);
+  });
+
+  it('核心在重建上下文时兜底清除棋盘容器外的遗留节点', () => {
+    expect(coreSrc).toContain('const wrap = board.parentElement;');
+    expect(coreSrc).toMatch(/child !== board && child !== els\.fx && child !== els\.overlay/);
+    expect(coreSrc).toContain('child.remove()');
+  });
+
+  it('全游戏浏览器回归脚本覆盖所有 16 款游戏的单/双人切换', () => {
+    const e2eSrc = readFileSync(new URL('./e2e-cleanup.mjs', import.meta.url), 'utf8');
+    expect(e2eSrc).toContain("'crawl', 'merge', 'falling'");
+    expect(e2eSrc).toContain("['solo', 'duo']");
+    expect(e2eSrc).toContain('falling-next, .falling-cell');
+  });
+});
