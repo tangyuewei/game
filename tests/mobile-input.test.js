@@ -152,11 +152,12 @@ describe('竖屏轮流与横屏同时的双人布局', () => {
     expect(coreSrc).toContain("window.addEventListener('orientationchange', onViewportChange)");
   });
 
-  it('竖屏分流为轮流对战与轮流落子，过关浮层不触发交接', () => {
-    expect(coreSrc).toContain("def.turnStyle === 'shared'");
-    expect(coreSrc).toContain("realOverlay('玩家 1 本轮结束'");
+  it('一张图双人游戏竖屏也直接同玩，纯分数类才走轮流交接', () => {
+    expect(coreSrc).toContain('(def && def.duoLive)');
+    expect(coreSrc).toContain('realOverlay(\'玩家 1 本轮结束\'');
     expect(coreSrc).toContain('isProgressOverlay');
-    expect(appSrc.match(/turnStyle: 'shared'/g) || []).toHaveLength(6);
+    // 6 款棋类 + 坦克/贪吃蛇/曲棍球/弹球/贪吃路径共 11 款一张图游戏。
+    expect((appSrc.match(/duoLive: true/g) || []).length).toBeGreaterThanOrEqual(11);
   });
 
   it('界面提供轮流徽标与换人按钮', () => {
@@ -165,11 +166,11 @@ describe('竖屏轮流与横屏同时的双人布局', () => {
     expect(cssSrc).toContain('.turn-badge');
   });
 
-  it('e2e 同时覆盖竖屏轮流交接、换人和横屏恢复', () => {
-    expect(duoE2e).toContain('width: 667, height: 375');
+  it('e2e 同时覆盖竖屏一张图同玩、纯分数类轮流交接和横屏恢复', () => {
     expect(duoE2e).toContain('width: 844, height: 390');
     expect(duoE2e).toContain('轮到玩家 2');
-    expect(duoE2e).toContain('轮流落子');
+    expect(duoE2e).toContain('不应显示轮流徽标');
+    expect(duoE2e).toContain('自动落 O');
   });
 });
 
@@ -203,5 +204,38 @@ describe('手柄按屏幕比例布局，不遮挡棋盘', () => {
     expect(padE2e).toContain('手柄应可见');
     expect(padE2e).toContain('遮挡棋盘');
     expect(padE2e).toContain('可玩高度');
+  });
+});
+
+describe('隐藏手柄放大棋盘、按钮不遮挡、一张图双人直接同玩', () => {
+  const app = readFileSync(new URL('../assets/js/app.js', import.meta.url), 'utf8');
+  const core = readFileSync(new URL('../assets/js/core.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../assets/css/base.css', import.meta.url), 'utf8');
+  const liveE2e = readFileSync(new URL('./e2e-padless-live.mjs', import.meta.url), 'utf8');
+
+  it('core 在手柄隐藏时标记舞台，横屏收回手柄预留宽度放大棋盘', () => {
+    expect(core).toContain("els.stage.classList.toggle('stage--no-pad', !visible)");
+    expect(core).toContain("els.stage.classList.remove('stage--no-pad')");
+    expect(css).toContain('.stage--no-pad #board');
+    expect(css).toContain('max-width: calc(100vw - 48px)');
+  });
+
+  it('控制按钮相对手柄保持层级与间距', () => {
+    expect(css).toContain('.stage__controls { position: relative; z-index: 2; margin-bottom: 12px; }');
+    expect(css).toContain('#pad { margin-top: 12px; }');
+  });
+
+  it('一张图游戏标记 duoLive，棋类落子按内部回合无需换人', () => {
+    expect(app).toContain('duoLive: true');
+    expect(core).toContain('(def && def.duoLive)');
+    const gomoku = readFileSync(new URL('../assets/js/games/gomoku-view.js', import.meta.url), 'utf8');
+    expect(gomoku).toContain('ctx.mode === \'duo\' ? game.current');
+  });
+
+  it('e2e 覆盖手柄放大、按钮遮挡与三种落子自动交替', () => {
+    expect(liveE2e).toContain('手柄隐藏后棋盘应接近满宽');
+    expect(liveE2e).toContain('手柄不应遮挡「重新开始」按钮');
+    expect(liveE2e).toContain('连续点击两处应自动交替落子');
+    expect(liveE2e).toContain('竖屏坦克双人应同屏两辆坦克');
   });
 });

@@ -32,10 +32,13 @@ export function canPlaySimultaneously() {
 }
 
 function resolveLayout(mode, def) {
-  if (mode !== 'duo' || canPlaySimultaneously()) return { layout: 'normal', ctxMode: mode };
-  // 棋类本身按回合交替落子：共用一个棋盘与一组手柄，点「换人」交接。
-  // 动作/分数类无法交替操控同一局：改为各自玩一局再比拼分数。
+  if (mode !== 'duo') return { layout: 'normal', ctxMode: mode };
+  // 一张图游戏（共用同一棋盘/战场，棋类按内部回合、实时类双方同场）：
+  // 无论横竖屏都直接双人同玩，玩家身份由棋子/单位区分，无需「换人」或轮流交接。
+  if (canPlaySimultaneously() || (def && def.duoLive)) return { layout: 'normal', ctxMode: 'duo' };
+  // 棋类遗留的交接制（如海战棋布阵阶段）保留共用棋盘换人。
   if (def && def.turnStyle === 'shared') return { layout: 'shared', ctxMode: 'duo' };
+  // 纯分数/关卡类无法同场：竖屏改为各自玩一局再比拼分数。
   return { layout: 'turn', ctxMode: 'solo' };
 }
 
@@ -301,6 +304,8 @@ function buildCtx(def, mode, layout) {
     announce: hud.announce,
     setPad(visible) {
       els.pad.hidden = !visible;
+      // 手柄隐藏的点击类游戏：标记舞台，让 CSS 收回给手柄预留的空白、放大棋盘。
+      els.stage.classList.toggle('stage--no-pad', !visible);
       els.pads[0].hidden = false;
       els.pads[1].hidden = mode !== 'duo';
       if (layout === 'shared') updateSharedPad();
@@ -454,6 +459,7 @@ function route() {
   activePlayer = 1;
   els.home.hidden = true;
   els.stage.hidden = false;
+  els.stage.classList.remove('stage--no-pad');
   els.title.textContent = def.name;
   els.subtitle.textContent = def.en;
   els.gyro.hidden = !def.gyro;

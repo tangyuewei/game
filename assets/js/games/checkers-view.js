@@ -286,7 +286,8 @@ export function createCheckersView(ctx) {
         if (payload.phase !== 'down') return;
         const r = Math.max(0, Math.min(SIZE - 1, Math.floor((payload.y / 100) * SIZE)));
         const c = Math.max(0, Math.min(SIZE - 1, Math.floor((payload.x / 100) * SIZE)));
-        const player = ctx.mode === 'duo' && payload.player === 2 ? 2 : 1;
+        // 一张图双人：走棋按棋盘内部回合，点任意位置即可，无需换人。
+        const player = ctx.mode === 'duo' ? game.current : 1;
         tryMove(r, c, player);
         return;
       }

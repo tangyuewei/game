@@ -316,6 +316,9 @@ button:focus-visible,
     flex-direction: column;
   }
   .stage__head, .stage__bar, .stage__controls, #pad { flex: 0 0 auto; }
+  /* 控制按钮永远在手柄之上且保持间距，杜绝手柄覆盖「暂停/重新开始」。 */
+  .stage__controls { position: relative; z-index: 2; margin-bottom: 12px; }
+  #pad { margin-top: 12px; }
   .stage__body {
     flex: 1 1 auto;
     min-height: 0;
@@ -341,10 +344,11 @@ button:focus-visible,
   .stage__bar .btn { min-height: 30px; padding: 0 8px; font-size: 12px; }
   .turn-badge { max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 6px; font-size: 10px; }
   .stage__body { margin: 4px 0; }
-  .stage__controls { flex-wrap: nowrap; margin-bottom: 2px; }
+  .stage__controls { flex-wrap: nowrap; margin-bottom: 10px; position: relative; z-index: 2; }
   .stage__controls .stage__help { display: none; }
   .stage__controls .btn { min-height: 32px; }
-  .pad { margin-top: 4px; padding: 4px 0; }
+  /* 手柄与控制按钮保持明确间距，避免真机上手柄边缘压住「暂停/重新开始」。 */
+  .pad { margin-top: 12px; padding: 4px 0; }
   #board.board--falling { --cell: min(3.2vw, calc((100dvh - 350px) / 20)); }
 }
 
@@ -385,6 +389,12 @@ button:focus-visible,
     width: auto;
     height: calc(100dvh - 140px);
     max-width: calc(100vw - 340px);
+  }
+  /* 手柄隐藏的点击类游戏（棋类/扫雷/配对）：收回两侧预留，棋盘放大到接近满宽。 */
+  .stage--no-pad .board-wrap { max-height: calc(100dvh - 92px); }
+  .stage--no-pad #board {
+    height: calc(100dvh - 92px);
+    max-width: calc(100vw - 48px);
   }
   #board.board--falling {
     --cell: min(3.2vw, calc((100dvh - 160px) / 20));

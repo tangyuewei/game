@@ -1,11 +1,9 @@
 /**
- * 双人玩法布局回归测试：竖屏轮流、横屏大屏同时。
- *
- * 覆盖：
- *  1. 竖屏动作类：轮流对战徽标、单手柄、终局交接给玩家 2；
- *  2. 竖屏棋类：轮流落子徽标、换人按钮、手柄交接后输入归属正确；
- *  3. 横屏大屏：恢复同时双人（双方手柄、蛇头编号、开局不秒死、P2 操作生效）；
- *  4. 旋转屏幕：布局随方向/宽度自动切换；窄横屏仍走轮流。
+ * 双人玩法布局回归测试：
+ *  1. 一张图游戏（棋类/坦克等）竖屏也直接双人同玩：无换人/轮流徽标、双方实体同场；
+ *  2. 纯分数/关卡类（贪吃路径/打砖块）竖屏走轮流对战：徽标、单手柄、终局交接；
+ *  3. 横屏大屏：恢复双方手柄、双方实体、开局不秒死、P2 操作生效；
+ *  4. 旋转屏幕：布局随方向/宽度自动切换。
  *
  * 运行：node tests/e2e-duo-mobile.mjs
  */
@@ -51,6 +49,7 @@ async function openGame(page, id, mode = 'duo') {
     return board && board.children.length > 0
       && (board.classList.contains(`board--${target}`) || board.classList.contains('falling-duo'));
   }, id, { timeout: 5000 });
+  await page.waitForTimeout(120);
 }
 
 async function layoutState(page) {
@@ -93,18 +92,35 @@ async function main() {
   const p = await portrait.newPage();
   p.on('pageerror', (err) => problems.push(`竖屏页面脚本错误: ${err.message}`));
 
-  // 1) 竖屏动作类：轮流对战 + 终局交接
-  await openGame(p, 'crawl');
+  // 1) 竖屏一张图游戏：直接双人同玩，无换人/轮流
+  for (const id of ['tictactoe', 'gomoku', 'tank', 'snakeduel', 'airhockey', 'pong']) {
+    await openGame(p, id);
+    const s = await layoutState(p);
+    expect(!s.swap, `竖屏 ${id}: 一张图双人不应显示「换人」按钮`);
+    expect(!s.badge.includes('轮流') && !s.badge.includes('当前玩家'),
+      `竖屏 ${id}: 不应显示轮流徽标，实际 "${s.badge}"`);
+  }
+  await openGame(p, 'tank');
+  expect(await p.locator('.tank-unit').count() === 2, '竖屏坦克双人应同屏两辆坦克');
+
+  // 2) 竖屏纯分数类（雷区推理）：轮流对战 + 终局交接
+  await openGame(p, 'minefield');
   let s = await layoutState(p);
   expect(s.badge.includes('轮流对战') && s.badge.includes('当前玩家 1'),
-    `竖屏动作类应显示轮流对战徽标，实际 "${s.badge}"`);
-  expect(!s.swap, '轮流出手的动作类不应显示「换人」按钮');
-  expect(s.p1 && !s.p2, `竖屏轮流应只显示一块手柄，实际 P1=${s.p1} P2=${s.p2}`);
-  const over = await waitOverlay(p);
+    `竖屏雷区应显示轮流对战徽标，实际 "${s.badge}"`);
+  expect(!s.swap, '轮流出手的分数类不应显示「换人」按钮');
+  // 逐格翻开直到踩雷触发终局（首点安全，最多点完整张棋盘）。
+  const cells = p.locator('.field-cell');
+  const total = await cells.count();
+  for (let i = 0; i < total && !(await p.evaluate(() => !document.getElementById('overlay').hidden)); i += 1) {
+    await cells.nth(i).click({ force: true });
+    await p.waitForTimeout(40);
+  }
+  const over = await waitOverlay(p, 2000);
   expect(over, '竖屏轮流局应在合理时间内自然结束');
   if (over) {
     s = await layoutState(p);
-    expect(s.title === '玩家 1 本轮结束', `轮到玩家 1 的终局标题应为「玩家 1 本轮结束」，实际 "${s.title}"`);
+    expect(s.title === '玩家 1 本轮结束', `终局标题应为「玩家 1 本轮结束」，实际 "${s.title}"`);
     expect(s.action === '轮到玩家 2', `终局按钮应为「轮到玩家 2」，实际 "${s.action}"`);
     await p.locator('#overlay-action').click();
     await p.waitForTimeout(250);
@@ -113,33 +129,16 @@ async function main() {
       `交接后应关闭弹层并显示玩家 2 回合，实际 overlay=${s.overlay} badge="${s.badge}"`);
   }
 
-  // 2) 竖屏棋类：共享棋盘轮流落子 + 换人后输入归属
+  // 3) 竖屏棋类：点击任意位置自动交替落子（无需换人）
   await openGame(p, 'tictactoe');
-  s = await layoutState(p);
-  expect(s.badge.includes('轮流落子') && s.badge.includes('当前玩家 1'),
-    `竖屏棋类应显示轮流落子徽标，实际 "${s.badge}"`);
-  expect(s.swap, '竖屏棋类应显示「换人」按钮');
-  expect(!s.p2, '竖屏棋类不应同时显示两块手柄');
-  // 棋类本就靠棋盘轮流落子（视图隐藏手柄），轻触棋盘完成交接前后的两步。
   await p.locator('.ttt-cell').first().click({ force: true });
   await p.waitForTimeout(120);
   expect(await p.locator('.ttt-cell.is-x').count() >= 1, '玩家 1 应能落 X');
-  await p.locator('#btn-swap').click();
-  await p.waitForTimeout(100);
-  s = await layoutState(p);
-  expect(s.badge.includes('当前玩家 2'), `换人后徽标应指向玩家 2，实际 "${s.badge}"`);
-  expect(!s.p1 && s.p2, `换人后应只显示玩家 2 手柄，实际 P1=${s.p1} P2=${s.p2}`);
   await p.locator('.ttt-cell').nth(1).click({ force: true });
   await p.waitForTimeout(120);
-  expect(await p.locator('.ttt-cell.is-o').count() >= 1, '换人后玩家 2 应能落 O');
+  expect(await p.locator('.ttt-cell.is-o').count() >= 1, '玩家 2 应自动落 O（无需换人）');
 
-  // 3) 竖屏窄横屏仍轮流
-  await p.setViewportSize({ width: 667, height: 375 });
-  await openGame(p, 'snakeduel');
-  s = await layoutState(p);
-  expect(s.badge.includes('轮流对战'), `窄横屏仍应轮流，实际 "${s.badge}"`);
-
-  // 4) 横屏大屏：恢复同时双人
+  // 4) 横屏大屏：双方手柄、双方实体、开局不秒死
   await p.setViewportSize({ width: 844, height: 390 });
   await openGame(p, 'snakeduel');
   await p.waitForTimeout(1200);
@@ -167,15 +166,16 @@ async function main() {
     expect(pads.p1 && pads.p2, `${id} 同时双人应显示两个手柄`);
   }
 
-  // 6) 旋转：横屏→竖屏自动转轮流，再转回同时
-  await p.setViewportSize({ width: 390, height: 844 });
+  // 6) 旋转：一张图游戏竖屏/横屏都保持同玩
   await openGame(p, 'snakeduel');
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(250);
   s = await layoutState(p);
-  expect(s.badge.includes('轮流对战') && !s.p2, '旋转回竖屏应自动转轮流并隐藏 P2 手柄');
+  expect(!s.badge && s.p2, '贪吃蛇旋转回竖屏仍应双人同玩');
   await p.setViewportSize({ width: 844, height: 390 });
   await p.waitForTimeout(250);
   s = await layoutState(p);
-  expect(!s.badge && s.p2, '旋转到大屏横屏应自动恢复同时双人');
+  expect(!s.badge && s.p2, '贪吃蛇旋转到大屏横屏仍双人同玩');
 
   await browser.close();
   browser = null;
@@ -195,5 +195,5 @@ if (problems.length) {
   for (const item of problems) console.log(`  ✗ ${item}`);
   process.exitCode = 1;
 } else {
-  console.log('  ✓ 竖屏轮流交接、棋类换人、横屏同时与旋转切换均正常');
+  console.log('  ✓ 一张图竖屏同玩、纯分数类轮流交接、横屏同时与旋转切换均正常');
 }

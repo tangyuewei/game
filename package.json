@@ -10,6 +10,7 @@
     "test:e2e": "node tests/e2e-cleanup.mjs",
     "test:e2e:duo": "node tests/e2e-duo-mobile.mjs",
     "test:e2e:pad": "node tests/e2e-pad-layout.mjs",
+    "test:e2e:live": "node tests/e2e-padless-live.mjs",
     "check": "node --check assets/js/app.js && node --check assets/js/core.js"
   },
   "devDependencies": {

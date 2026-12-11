@@ -277,9 +277,9 @@ export function createGomokuView(ctx) {
         if (payload.button !== undefined && payload.button !== 0) return;
         const c = Math.max(0, Math.min(logic.SIZE - 1, Math.floor((payload.x / 100) * logic.SIZE)));
         const r = Math.max(0, Math.min(logic.SIZE - 1, Math.floor((payload.y / 100) * logic.SIZE)));
-        const player = payload.player || 1;
-        if (ctx.mode === 'solo') setCursor(1, r, c);
-        else setCursor(player, r, c);
+        // 一张图双人：落子归属棋盘内部回合，点任意位置都能落当前玩家的棋子，无需换人。
+        const player = ctx.mode === 'duo' ? game.current : (payload.player || 1);
+        setCursor(player, r, c);
         if (payload.phase === 'down') humanMove(r, c, player);
       }
     },

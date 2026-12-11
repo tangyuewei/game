@@ -26,6 +26,7 @@ registerGame({
   tags: ['方向', '反应', '双人同屏'],
   help: '电脑：WASD / 方向键；手机：滑动、方向键或开启体感。空格 / A 键加速。',
   gyro: true,
+  duoLive: true,
   create: createCrawlView,
 });
 
@@ -104,7 +105,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '鼠标 / 轻触落子；单人模式你执 X 对战 AI；双人模式玩家一 WASD + 空格，玩家二方向键 + Enter。',
   gyro: false,
-  turnStyle: 'shared',
+  duoLive: true,
   create: createTicTacToeView,
 });
 
@@ -118,7 +119,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '玩家一：A/D 选列，空格 / W 落子；玩家二：方向键选列、Enter 落子；鼠标 / 触摸点击棋盘列落子。',
   gyro: false,
-  turnStyle: 'shared',
+  duoLive: true,
   create: createConnectFourView,
 });
 
@@ -132,7 +133,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '玩家一：WASD 移动光标、空格落子；玩家二：方向键移动、Enter 落子；鼠标 / 触摸点击落子。',
   gyro: false,
-  turnStyle: 'shared',
+  duoLive: true,
   create: createGomokuView,
 });
 
@@ -146,7 +147,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '电脑：WASD 移动光标 + 空格落子，或鼠标 / 触摸点击；单人你执黑先手，双人玩家一 WASD+空格执黑、玩家二方向键+Enter 执白。',
   gyro: false,
-  turnStyle: 'shared',
+  duoLive: true,
   create: createReversiView,
 });
 
@@ -160,6 +161,7 @@ registerGame({
   tags: ['对抗', '反应', '双人同屏'],
   help: '玩家一：W/S 移动挡板；玩家二：↑/↓ 移动挡板；单人模式鼠标 / 触摸控制左挡板对战电脑。',
   gyro: false,
+  duoLive: true,
   create: createPongView,
 });
 
@@ -173,6 +175,7 @@ registerGame({
   tags: ['对抗', '射击', '双人同屏'],
   help: '玩家一：WASD 移动、空格开炮；玩家二：方向键移动、Enter 开炮；单人模式对战电脑。',
   gyro: false,
+  duoLive: true,
   create: createTankView,
 });
 
@@ -186,7 +189,7 @@ registerGame({
   tags: ['棋类', '双人', 'AI对战'],
   help: '玩家一：WASD 选格、空格选中 / 落子；玩家二：方向键 + Enter；鼠标 / 触摸点击也可走棋。',
   gyro: false,
-  turnStyle: 'shared',
+  duoLive: true,
   create: createCheckersView,
 });
 
@@ -200,6 +203,7 @@ registerGame({
   tags: ['对抗', '反应', '双人同屏'],
   help: '玩家一：WASD 转向；玩家二：方向键转向；单人模式对战电脑 AI。',
   gyro: false,
+  duoLive: true,
   create: createSnakeDuelView,
 });
 
@@ -213,6 +217,7 @@ registerGame({
   tags: ['对抗', '反应', '双人同屏'],
   help: '玩家一：WASD 移动球槌（单人可用鼠标 / 触摸）；玩家二：方向键移动球槌。',
   gyro: false,
+  duoLive: true,
   create: createAirHockeyView,
 });
 
@@ -226,7 +231,7 @@ registerGame({
   tags: ['棋类', '双人', '策略', 'AI对战'],
   help: '布置阶段点击放置舰船、R 键旋转，可点「随机布置」；对战阶段点击敌方海域开火。单人挑战电脑。',
   gyro: false,
-  turnStyle: 'shared',
+  duoLive: true,
   create: createBattleshipView,
 });
 

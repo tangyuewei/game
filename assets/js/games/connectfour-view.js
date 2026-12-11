@@ -292,7 +292,8 @@ export function createConnectFourView(ctx) {
     handleInput(type, payload) {
       if (destroyed || over || paused || !game) return;
       // P0：人类任何输入都必须轮到自己且没有 AI 等待锁。
-      const humanPlayer = ctx.mode === 'solo' ? 1 : (payload && payload.player === 2 ? 2 : 1);
+      // 一张图双人：落子按棋盘内部回合，点任意列即可，无需换人。
+      const humanPlayer = ctx.mode === 'solo' ? 1 : game.current;
       if (game.current !== humanPlayer || aiPending) return;
       if (type === 'pointer') {
         if (payload.phase !== 'down') return;
