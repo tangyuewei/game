@@ -234,6 +234,18 @@ export function createPongView(ctx) {
     supportsHeldDir: true,
     handleInput(type, payload) {
       if (over || !game) return;
+      // 手机触摸滑动：core 在 touchend 派发 swipe，直接给对应球拍一个目标位移。
+      // 此前只处理 pointer move，而真实 touch 滑动的 pointerdown 会被指针限速吃掉，
+      // 导致快速滑动后球拍几乎不动。
+      if (type === 'swipe') {
+        if (!payload || !payload.dir) return;
+        const player = ctx.mode === 'duo' && payload.player === 2 ? 1 : 0;
+        const delta = (payload.dir === 'up' ? -1 : payload.dir === 'down' ? 1 : 0) * logic.H * 0.32;
+        if (!delta) return;
+        if (player === 1 && ctx.mode === 'duo') p2Target = clamp(p2Target + delta, 0, logic.H - logic.PADDLE_H);
+        else p1Target = clamp(p1Target + delta, 0, logic.H - logic.PADDLE_H);
+        return;
+      }
       // 手机手柄：core 对手柄方向键派发 keydown/keyup（按住移动、松开停止）
       if (type === 'keydown' || type === 'keyup') {
         const up = payload.dir === 'up', down = payload.dir === 'down';

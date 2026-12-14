@@ -231,9 +231,12 @@ export function createAirHockeyView(ctx) {
       // 单人：鼠标 / 触摸控制 P1（球槌限制在本方半场）。
       // 双人：core 已按棋盘 X 中点分配 player，左半场控 P1、右半场控 P2。
       const player = ctx.mode === 'duo' ? (payload.player === 2 ? 2 : 1) : 1;
+      // core 的 payload.x/y 都是棋盘宽/高的百分比（0..100），而逻辑层场地是
+      // 100x60 单位。X 恰好同尺度，Y 必须按 H/100 换算，否则指针移到中线
+      // (50%) 会被当成 50 单位（场地 83% 高度），球槌永远追不到冰球。
       const x = clamp(payload.x, player === 1 ? logic.MALLET_R : logic.W / 2,
         player === 1 ? logic.W / 2 : logic.W - logic.MALLET_R);
-      const y = clamp(payload.y, logic.MALLET_R, logic.H - logic.MALLET_R);
+      const y = clamp((payload.y / 100) * logic.H, logic.MALLET_R, logic.H - logic.MALLET_R);
       if (player === 1) p1Target = { x, y };
       else p2Target = { x, y };
     },

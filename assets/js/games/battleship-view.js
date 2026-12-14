@@ -150,7 +150,10 @@ export function createBattleshipView(ctx) {
       updateHud();
     });
     guardControl(toggle);
-    ctx.board.appendChild(toggle);
+    // 挂在 .board-wrap 而非 #board：棋盘有 overflow:hidden，放在棋盘内部会被裁切，
+    // 真人点不到"己方舰队"按钮。wrap 由 core 的视图切换兜底逻辑负责清理。
+    const wrap = ctx.board.parentElement;
+    (wrap || ctx.board).appendChild(toggle);
 
     ctx.board.classList.toggle('is-duo', ctx.mode === 'duo');
   }
@@ -408,6 +411,12 @@ export function createBattleshipView(ctx) {
       beginFire();
       return;
     }
+    if (placingPlayer === 2) {
+      // 玩家 2 布置完毕，直接开战；此前无论谁点开始都弹交接遮罩，
+      // 导致玩家 2 永远卡在「交给玩家 2」的死循环里。
+      beginFire();
+      return;
+    }
     showHandoff('交给玩家 2', '请玩家 2 遮挡屏幕后布置舰队，完成后点击「继续」', () => {
       placingPlayer = 2;
       cursor = [0, 0];
@@ -593,7 +602,11 @@ export function createBattleshipView(ctx) {
     if (!handoff || !event.target || event.target.id !== 'overlay-action') return;
     event.preventDefault();
     event.stopPropagation();
-    acceptHandoff();
+    if (acceptHandoff()) {
+      // core 的遮罩按钮 click 处理器在冒泡阶段执行；这里 stopPropagation 后它不会
+      // 触发，必须自己关闭遮罩，否则交接后遮罩一直盖着棋盘，玩家 2 无法摆放。
+      ctx.hud.hideOverlay();
+    }
   }, true);
 
   function reset() {

@@ -137,7 +137,11 @@
   left: 50%;
   bottom: 10px;
   transform: translateX(-50%);
+  /* 宽度始终受棋盘约束：横屏棋盘缩到 250px 时交接条不会溢出棋盘。 */
+  max-width: calc(100% - 16px);
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   padding: 6px 10px;
   border-radius: 14px;
@@ -145,14 +149,14 @@
   border: 1px solid rgba(129, 140, 248, .34);
   backdrop-filter: blur(6px);
   z-index: 10;
-  white-space: nowrap;
 }
 
 .board--battleship .bs-handoff .btn { min-height: 40px; padding: 0 12px; font-size: 13px; }
 .board--battleship .bs-handoff__start:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 
-/* 己方舰队切换按钮：放在棋盘外上方 */
-.board--battleship .bs-toggle {
+/* 己方舰队切换按钮：挂在 .board-wrap（与 #board 同级），放在棋盘外上方。
+   用兄弟选择器而非后代选择器，因为 #board 有 overflow:hidden 会裁切棋盘内子元素。 */
+.board--battleship ~ .bs-toggle {
   position: absolute;
   top: -50px;
   right: 0;
@@ -161,7 +165,7 @@
   font-size: 13px;
   z-index: 10;
 }
-.board--battleship .bs-toggle[aria-pressed="true"] {
+.board--battleship ~ .bs-toggle[aria-pressed="true"] {
   border-color: var(--accent, #818cf8);
   color: #c7d2fe;
   background: rgba(129, 140, 248, .16);

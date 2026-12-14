@@ -1,6 +1,8 @@
 /* ---------- 贪吃蛇对战 ---------- */
 .board--snakeduel {
-  --cell: calc(100% / 24);
+  --cols: 24;
+  --rows: 16;
+  --cell: calc(100% / var(--cols));
   width: min(90vw, 620px);
   aspect-ratio: 24 / 16;
   background:
@@ -10,15 +12,19 @@
   overflow: hidden;
 }
 
+/* 用 left/top 按棋盘百分比定位：这里的 100% 相对棋盘（包含块），
+   而 transform 里的 100% 相对元素自身，配合百分比 padding 会算错格。 */
 .snakeduel-seg {
   position: absolute;
-  width: calc(100% / 24);
-  height: calc(100% / 16);
+  left: calc(var(--x) * 100% / var(--cols));
+  top: calc(var(--y) * 100% / var(--rows));
+  width: calc(100% / var(--cols));
+  height: calc(100% / var(--rows));
   border-radius: 28%;
-  transform: translate3d(calc(var(--x) * 100%), calc(var(--y) * 100%), 0);
-  transition: transform var(--t-fast) linear;
+  transition: left var(--t-fast) linear, top var(--t-fast) linear;
   box-sizing: border-box;
-  padding: 6%;
+  /* 固定像素间隙：百分比 padding 会相对棋盘算，曾把格子撑到 3 倍大 */
+  padding: clamp(1px, 0.25vw, 2px);
   background-clip: padding-box;
 }
 .snakeduel-seg--p1 {
@@ -64,11 +70,14 @@
 
 .snakeduel-food {
   position: absolute;
-  width: calc(100% / 24);
-  height: calc(100% / 16);
+  left: calc(var(--x) * 100% / var(--cols));
+  top: calc(var(--y) * 100% / var(--rows));
+  width: calc(100% / var(--cols));
+  height: calc(100% / var(--rows));
   z-index: 3;
   display: grid;
   place-items: center;
+  transition: left var(--t-fast) linear, top var(--t-fast) linear;
 }
 .snakeduel-food::before {
   content: "";
@@ -84,6 +93,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .snakeduel-seg { transition: none; }
+  .snakeduel-seg, .snakeduel-food { transition: none; }
   .snakeduel-food::before { animation: none; }
 }

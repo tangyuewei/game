@@ -401,6 +401,24 @@ button:focus-visible,
     width: calc(var(--cell) * 10);
     height: calc(var(--cell) * 20);
   }
+  /* 注：落块消行双人在横屏下的 --cell 收窄写在 games.css（加载顺序在后、
+     且用 #board 前缀提高特异性），此处不重复定义。 */
+}
+
+/* 桌面中短窗口（如 1024x700 / 1440x900）：收紧留白并按高度收窄棋盘，
+   只约束宽度、让各游戏自身的 aspect-ratio 决定高度，避免方格棋盘被压扁。 */
+@media (pointer: fine) and (max-height: 950px) {
+  .site-header { padding-top: 10px; padding-bottom: 2px; }
+  .app { padding-top: 6px; padding-bottom: 16px; }
+  .stage { padding-top: 2px; }
+  .stage__head { gap: 10px; }
+  .stage__title { font-size: 22px; }
+  .stage__bar { margin: 8px 0; }
+  .stage__body { margin: 8px 0; }
+  .stage__controls { margin-top: 2px; }
+  #board { max-width: min(90vw, calc(100dvh - 280px)); }
+  #board.board--falling { --cell: min(30px, calc((100dvh - 290px) / 20)); }
+  .falling-duo .board--falling { --cell: min(20px, calc((100dvh - 290px) / 20)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -11,6 +11,13 @@
     "test:e2e:duo": "node tests/e2e-duo-mobile.mjs",
     "test:e2e:pad": "node tests/e2e-pad-layout.mjs",
     "test:e2e:live": "node tests/e2e-padless-live.mjs",
+    "test:e2e:snakeduel": "node tests/e2e-snakeduel-visual.mjs",
+    "test:e2e:all": "node tests/e2e-all-layout.mjs",
+    "test:e2e:a": "node tests/e2e-games-a.mjs",
+    "test:e2e:b": "node tests/e2e-games-b.mjs",
+    "test:e2e:c": "node tests/e2e-games-c.mjs",
+    "test:e2e:d": "node tests/e2e-games-d.mjs",
+    "test:e2e:e": "node tests/e2e-games-e.mjs",
     "check": "node --check assets/js/app.js && node --check assets/js/core.js"
   },
   "devDependencies": {

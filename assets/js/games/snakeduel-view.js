@@ -297,6 +297,9 @@ export function createSnakeDuelView(ctx) {
       if (type === 'pointer') {
         if (ctx.mode === 'solo' && player === 1) return;
         if (swiping) return; // 滑动手势期间忽略指针转向
+        // 触摸滑动时 pointerdown 落在起点，方向尚未确定；若据此转向会与真实滑动方向相反。
+        // 忽略 down 阶段，交给抬起时（终点，方向正确）与 swipe 事件决定方向。
+        if (payload.phase === 'down') return;
         if (!game || !game.snakes[player].alive) return;
         const head = cellPercent(player);
         const dx = payload.x - head.x;

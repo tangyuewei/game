@@ -5,8 +5,12 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const KEY_DIR = {
   KeyW: { player: 0, dir: 'up' }, KeyS: { player: 0, dir: 'down' },
   KeyA: { player: 0, dir: 'left' }, KeyD: { player: 0, dir: 'right' },
+  // 方向键与 WASD 一样支持按住/松开语义；此前只有 keydown 经 core 的 'key'
+  // 事件压栈、keyup 未映射，导致松开后 P2 坦克一直移动。
+  ArrowUp: { player: 1, dir: 'up' }, ArrowDown: { player: 1, dir: 'down' },
+  ArrowLeft: { player: 1, dir: 'left' }, ArrowRight: { player: 1, dir: 'right' },
 };
-const KEY_FIRE = { Space: 0 };
+const KEY_FIRE = { Space: 0, Enter: 1 };
 
 // 鼠标瞄准：死区 + 迟滞 + 转向冷却 + 指数平滑，避免轻微抖动就掉头。
 const AIM_DEADZONE = 8; // 百分比，距离坦克小于该值不转向

@@ -86,8 +86,9 @@
 
 .gmk-cursor {
   position: absolute;
-  width: 82%;
-  height: 82%;
+  /* 光标是单个交叉点的提示环，不是整个棋盘的框：按格宽缩放。 */
+  width: calc(100% / 13 * 0.82);
+  height: calc(100% / 13 * 0.82);
   border: 2px dashed var(--stone);
   border-radius: 50%;
   transform: translate(-50%, -50%);
